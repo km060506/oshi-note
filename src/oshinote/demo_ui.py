@@ -481,25 +481,121 @@ DEMO_HTML = """<!doctype html>
     color: var(--stone);
   }
 
-  /* Aesop Catalog Row (Schedule / Concert / Popup / Broadcast) */
+  /* Aesop Catalog Row (Schedule / Concert / Popup / Broadcast) with Curated Poster Thumb */
   .catalog-row {
     display: grid;
-    grid-template-columns: 185px minmax(0, 1fr) 235px;
+    grid-template-columns: 230px minmax(0, 1fr) 225px;
     gap: 28px;
-    padding: 26px 0;
+    padding: 28px 0;
     border-bottom: 1px solid var(--hairline);
     align-items: start;
   }
   @media (max-width: 960px) {
-    .catalog-row { grid-template-columns: 1fr; gap: 14px; }
+    .catalog-row { grid-template-columns: 1fr; gap: 16px; }
   }
-  .row-left { display: flex; flex-direction: column; gap: 6px; }
-  .row-date { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .row-left { display: flex; flex-direction: column; gap: 10px; }
+  .row-date { font-size: 12.5px; font-weight: 600; color: var(--ink); }
   .row-artist-tag {
-    font-size: 11px;
-    letter-spacing: 0.14em;
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: var(--stone);
+  }
+
+  /* Editorial Visual Thumbnail Frames */
+  .thumb-frame {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border: 1px solid var(--hairline);
+    background: #171715;
+    cursor: pointer;
+    padding: 0;
+    text-align: left;
+  }
+  .thumb-frame.wide {
+    aspect-ratio: 16 / 9;
+    margin-bottom: 14px;
+  }
+  .thumb-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    filter: grayscale(28%) contrast(1.04) brightness(0.88);
+    transform: scale(1.0);
+    transition: filter 0.55s var(--ease-lux), transform 0.75s var(--ease-lux);
+  }
+  .thumb-frame:hover img {
+    filter: grayscale(0%) contrast(1.06) brightness(1.0);
+    transform: scale(1.05);
+  }
+  .thumb-veil {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(14,14,12,0.34) 0%, rgba(14,14,12,0.04) 48%, rgba(14,14,12,0.74) 100%);
+    pointer-events: none;
+  }
+  .thumb-kicker {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(245, 242, 235, 0.92);
+    background: rgba(11, 11, 10, 0.52);
+    padding: 3px 7px;
+    backdrop-filter: blur(4px);
+  }
+  .thumb-stamp {
+    position: absolute;
+    left: 12px;
+    bottom: 10px;
+    right: 44px;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: #fbf9f4;
+    line-height: 1.1;
+  }
+  .thumb-play {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: rgba(11, 11, 10, 0.52);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    transition: background 0.2s, transform 0.2s;
+  }
+  .thumb-frame:hover .thumb-play {
+    background: #fff;
+    color: #0b0b0a;
+    transform: scale(1.06);
+  }
+  .sheet-media-box {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--hairline);
+    background: #141413;
+    overflow: hidden;
+  }
+  .sheet-media-box iframe,
+  .sheet-media-box img {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    object-fit: cover;
+    display: block;
   }
 
   .status-tag {
@@ -1092,6 +1188,26 @@ function renderTieredEntries(entries, showArtistTag) {
   }).join("");
 }
 
+function renderThumb(itemId, isWide) {
+  const enrich = appState.enrichmentMap[itemId] || {};
+  const v = enrich.visual || {
+    type: "photo_poster",
+    thumb_url: "/static/editorial/vinyl.jpg",
+    fallback_url: "/static/editorial/vinyl.jpg",
+    kicker: "ARCHIVE",
+    stamp: "",
+  };
+  const playHtml = v.type === "youtube" ? '<span class="thumb-play" aria-hidden="true">▶</span>' : "";
+  return `
+    <button class="thumb-frame ${isWide ? "wide" : ""}" onclick="openDetailSheet('${itemId}')" aria-label="상세 보기">
+      <img src="${v.thumb_url}" alt="${v.kicker}" loading="lazy" onerror="this.onerror=null;this.src='${v.fallback_url || "/static/editorial/vinyl.jpg"}';" />
+      <div class="thumb-veil"></div>
+      <span class="thumb-kicker">${v.kicker}</span>
+      <span class="thumb-stamp">${v.stamp || ""}</span>
+      ${playHtml}
+    </button>`;
+}
+
 function renderCatalogRow(e, showArtistTag) {
   const c = e.card;
   const dateDisplay = c.starts.display_local || c.published.display_kst || c.verified_on || "날짜 확인";
@@ -1120,6 +1236,7 @@ function renderCatalogRow(e, showArtistTag) {
   return `
     <article class="catalog-row">
       <div class="row-left">
+        ${renderThumb(c.item_id, false)}
         ${showArtistTag ? `<span class="row-artist-tag">${e.artist_official_name || c.artist_id}</span>` : ""}
         <div class="row-date">${dateDisplay}</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1155,6 +1272,7 @@ function renderMediaCard(e, showArtistTag) {
   return `
     <article class="media-card">
       <div>
+        ${renderThumb(c.item_id, true)}
         <div class="media-meta">
           ${showArtistTag ? `<b style="color:var(--ink);">${e.artist_official_name || c.artist_id}</b>` : ""}
           <span>${c.kind.toUpperCase()} · ${c.role}</span>
@@ -1202,7 +1320,25 @@ async function openDetailSheet(itemId, presetIcsHtml = "") {
       ${w.provider} 마감 .ics 시도 (${w.status}) →
     </button>`).join("");
 
+  const vis = enrich.visual || {};
+  const mediaPreviewHtml = vis.youtube_id
+    ? `<div>
+         <div class="sheet-media-box">
+           <iframe src="https://www.youtube-nocookie.com/embed/${vis.youtube_id}" title="${c.title}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+         </div>
+         <div class="photo-caption" style="margin-top:6px;">공식 YouTube 플레이어 임베드 · ${vis.kicker || "OFFICIAL VIDEO"}</div>
+       </div>`
+    : vis.thumb_url
+    ? `<div>
+         <div class="sheet-media-box">
+           <img src="${vis.thumb_url}" alt="${vis.kicker || c.title}" onerror="this.onerror=null;this.src='/static/editorial/vinyl.jpg';" />
+         </div>
+         <div class="photo-caption" style="margin-top:6px;">${vis.caption || ""}</div>
+       </div>`
+    : "";
+
   document.getElementById("sheet-body").innerHTML = `
+    ${mediaPreviewHtml}
     <div>
       <div class="eyebrow" style="margin-bottom:6px;">${c.kind.toUpperCase()} · 판본 r${c.revision} · 검수 ${c.verified_on || "-"}</div>
       <h3>${c.title}</h3>

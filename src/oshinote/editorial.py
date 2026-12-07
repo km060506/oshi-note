@@ -258,7 +258,85 @@ def get_roster_metadata() -> list[dict[str, Any]]:
     return roster
 
 
+def _extract_youtube_id(urls: list[str]) -> str | None:
+    import re
+
+    for u in urls:
+        m = re.search(r"(?:v=|youtu\.be/)([A-Za-z0-9_-]{11})", u or "")
+        if m:
+            return m.group(1)
+    return None
+
+
+def build_item_visual(item_id: str, card: dict[str, Any] | None) -> dict[str, Any]:
+    """Return curated luxury thumbnail metadata for any archive item."""
+    c = card or {}
+    kind = c.get("kind", "notice")
+    artist_id = c.get("artist_id", "vaundy")
+    urls = c.get("source_urls", [])
+    yt_id = _extract_youtube_id(urls)
+
+    # Extract concise poster date stamp (e.g. '2027 · 12.04')
+    starts = c.get("starts") or {}
+    pub = c.get("published") or {}
+    raw_date = starts.get("local_date") or pub.get("local_date") or c.get("verified_on") or ""
+    date_stamp = raw_date.replace("-", ".") if raw_date else "ARCHIVE"
+
+    if yt_id:
+        return {
+            "type": "youtube",
+            "youtube_id": yt_id,
+            "thumb_url": f"https://i.ytimg.com/vi/{yt_id}/hqdefault.jpg",
+            "fallback_url": "/static/editorial/vinyl.jpg",
+            "kicker": "PARTNER MV" if c.get("role") == "partner_upload" else "OFFICIAL VIDEO",
+            "stamp": date_stamp,
+            "caption": "YouTube 공식 영상",
+        }
+    if kind == "popup":
+        return {
+            "type": "photo_poster",
+            "youtube_id": None,
+            "thumb_url": "/static/editorial/popup.jpg",
+            "fallback_url": "/static/editorial/popup.jpg",
+            "kicker": "TOKYO POP-UP",
+            "stamp": date_stamp,
+            "caption": "《Omotesando Architecture》 · CC BY-SA 3.0",
+        }
+    if kind == "broadcast":
+        return {
+            "type": "photo_poster",
+            "youtube_id": None,
+            "thumb_url": "/static/editorial/broadcast.jpg",
+            "fallback_url": "/static/editorial/broadcast.jpg",
+            "kicker": "ON AIR · BROADCAST",
+            "stamp": date_stamp,
+            "caption": "《Tokyo Flipper FM Radio》 · CC0",
+        }
+    if kind in ("release", "notice", "store_notice"):
+        return {
+            "type": "photo_poster",
+            "youtube_id": None,
+            "thumb_url": "/static/editorial/vinyl.jpg",
+            "fallback_url": "/static/editorial/vinyl.jpg",
+            "kicker": "OFFICIAL STORE" if kind == "store_notice" else "EDITION · RELEASE",
+            "stamp": date_stamp,
+            "caption": "《Analog Vinyl Groove》 · CC BY-SA 4.0",
+        }
+    # Concerts & campaigns use the artist's signature editorial artwork as poster backdrop
+    artist_img = resolve_artist_image_url(artist_id) if artist_id in ARTIST_EDITORIAL_PROFILE else "/static/editorial/vinyl.jpg"
+    return {
+        "type": "photo_poster",
+        "youtube_id": None,
+        "thumb_url": artist_img,
+        "fallback_url": "/static/editorial/vinyl.jpg",
+        "kicker": "CAMPAIGN" if kind == "campaign" else "LIVE CONCERT",
+        "stamp": date_stamp,
+        "caption": c.get("venue") or "Official Schedule",
+    }
+
+
 def get_item_enrichment(item_id: str, card: dict[str, Any] | None = None) -> dict[str, Any]:
+    visual = build_item_visual(item_id, card)
     raw = ITEM_EDITORIAL_ENRICHMENT.get(item_id)
     if raw:
         tc = dict(raw["travel_check"])
@@ -266,7 +344,7 @@ def get_item_enrichment(item_id: str, card: dict[str, Any] | None = None) -> dic
         tc["maps_url"] = (
             f"https://www.google.com/maps/search/?api=1&query={quote(vq)}" if vq else None
         )
-        return {"jp_kr_pairs": raw["jp_kr_pairs"], "travel_check": tc}
+        return {"jp_kr_pairs": raw["jp_kr_pairs"], "travel_check": tc, "visual": visual}
 
     # Sensible honest fallback for live Atom / generic items
     venue = (card or {}).get("venue")
@@ -287,6 +365,7 @@ def get_item_enrichment(item_id: str, card: dict[str, Any] | None = None) -> dic
             "maps_url": f"https://www.google.com/maps/search/?api=1&query={quote(venue)}" if venue else None,
             "entry_tip": "실시간 피드 또는 검수 기록 기반 항목입니다.",
         },
+        "visual": visual,
     }
 
 
