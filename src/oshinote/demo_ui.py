@@ -1,4 +1,4 @@
-"""Editorial-grade interactive demo & inspector web UI for Oshi Note (오시노트)."""
+"""Luxury editorial web UI for Oshi Note (Gentle Monster x A24 split hero -> Aesop ivory archive)."""
 
 from __future__ import annotations
 
@@ -7,697 +7,1373 @@ DEMO_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>오시노트 (Oshi Note) · J-POP 공식 일정·마감 에이전트</title>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<title>OSHI NOTE · 오시노트 — J-POP Editorial Schedule Archive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Noto+Serif+KR:wght@400;500;600&display=swap" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.min.css" />
 <style>
   :root {
-    --bg: #070911;
-    --surface: rgba(18, 22, 37, 0.86);
-    --surface-solid: #121625;
-    --surface-elev: rgba(27, 33, 56, 0.92);
-    --border: rgba(255, 255, 255, 0.09);
-    --border-strong: rgba(255, 255, 255, 0.16);
-    --text: #f3f5ff;
-    --text-soft: #b9c2e0;
-    --muted: #8490b5;
-    --accent: #7b70ff;
-    --accent-pink: #f472b6;
-    --accent-grad: linear-gradient(135deg, #7b70ff 0%, #c084fc 55%, #f472b6 100%);
-    --emerald: #34d399;
-    --amber: #fbbf24;
-    --rose: #fb7185;
-    --sky: #38bdf8;
-    --radius-lg: 18px;
-    --radius-md: 12px;
-    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    --obsidian: #0b0b0a;
+    --ivory: #f5f2eb;
+    --linen: #ece7dc;
+    --paper: #faf8f3;
+    --ink: #1e1e1c;
+    --ink-soft: #4a4740;
+    --stone: #7b766c;
+    --hairline: #d8d2c5;
+    --hairline-dark: rgba(255, 255, 255, 0.16);
+    --forest: #21533a;
+    --rust: #9a3f30;
+    --ochre: #8b6320;
+    --slate: #2b3a4f;
+    --serif: "Cormorant Garamond", "Noto Serif KR", Georgia, serif;
+    --sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --ease-lux: cubic-bezier(0.16, 1, 0.3, 1);
   }
+
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; min-height: 100%; }
   body {
-    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-    background:
-      radial-gradient(900px 420px at 12% -8%, rgba(123, 112, 255, 0.22), transparent 60%),
-      radial-gradient(760px 380px at 88% -6%, rgba(244, 114, 182, 0.16), transparent 62%),
-      var(--bg);
-    color: var(--text);
-    line-height: 1.55;
+    font-family: var(--sans);
+    background: var(--obsidian);
+    color: var(--ink);
+    line-height: 1.6;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }
+  body.mode-archive { background: var(--ivory); }
 
-  /* Top Navigation */
-  .topbar {
-    position: sticky; top: 0; z-index: 30;
-    backdrop-filter: blur(18px);
-    background: rgba(7, 9, 17, 0.78);
-    border-bottom: 1px solid var(--border);
+  /* =========================================================
+     VIEW 1: GENTLE MONSTER x A24 3-COLUMN SPLIT HERO (100vh)
+     ========================================================= */
+  .landing-view {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--obsidian);
+    color: #f3f1eb;
+    display: flex;
+    flex-direction: column;
   }
-  .topbar-inner {
-    max-width: 1280px; margin: 0 auto; padding: 14px 24px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand-mark {
-    width: 38px; height: 38px; border-radius: 11px;
-    background: var(--accent-grad);
-    display: grid; place-items: center; font-weight: 800; font-size: 17px; color: #090b15;
-    box-shadow: 0 8px 22px rgba(123, 112, 255, 0.35);
-  }
-  .brand-title { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
-  .brand-sub { font-size: 12px; color: var(--muted); }
-  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  body.mode-archive .landing-view { display: none; }
 
-  .badge {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text-soft);
+  .landing-nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 34px;
+    background: linear-gradient(180deg, rgba(11,11,10,0.72) 0%, rgba(11,11,10,0) 100%);
+    pointer-events: none;
   }
-  .badge.live { border-color: rgba(52, 211, 153, 0.35); background: rgba(16, 185, 129, 0.12); color: var(--emerald); }
-  .badge.warn { border-color: rgba(251, 191, 36, 0.35); background: rgba(245, 158, 11, 0.12); color: var(--amber); }
-  .badge.closed { border-color: rgba(251, 113, 133, 0.35); background: rgba(244, 63, 94, 0.12); color: var(--rose); }
-  .badge.accent { border-color: rgba(123, 112, 255, 0.45); background: rgba(123, 112, 255, 0.16); color: #c4bfff; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+  .landing-nav > * { pointer-events: auto; }
+  .wordmark {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: #f5f2eb;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .landing-issue {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(245, 242, 235, 0.66);
+  }
+  .landing-links {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+  }
+  .ghost-link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: rgba(245, 242, 235, 0.85);
+    font-family: var(--sans);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    position: relative;
+    transition: opacity 0.2s;
+  }
+  .ghost-link::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: -4px;
+    height: 1px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.35s var(--ease-lux);
+  }
+  .ghost-link:hover::after { transform: scaleX(1); }
 
-  /* Container */
-  .container { max-width: 1280px; margin: 0 auto; padding: 26px 24px 72px; }
+  .split-stage {
+    display: flex;
+    width: 100%;
+    height: 100%;
+  }
+  .split-col {
+    position: relative;
+    flex: 1;
+    height: 100%;
+    overflow: hidden;
+    cursor: pointer;
+    border: 0;
+    padding: 0;
+    background: #111;
+    color: inherit;
+    text-align: left;
+    border-right: 1px solid var(--hairline-dark);
+    transition: flex 0.72s var(--ease-lux), opacity 0.55s var(--ease-lux);
+    outline: none;
+  }
+  .split-col:last-child { border-right: 0; }
 
-  /* Hero Search Panel */
-  .hero {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow);
-    margin-bottom: 22px;
+  .split-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    filter: grayscale(86%) brightness(0.50) contrast(1.06);
+    transform: scale(1.0);
+    transition: filter 0.72s var(--ease-lux), transform 0.9s var(--ease-lux);
   }
-  .hero-head {
-    display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
-    flex-wrap: wrap; margin-bottom: 16px;
-  }
-  .hero-head h1 { margin: 0; font-size: 23px; font-weight: 800; letter-spacing: -0.025em; }
-  .hero-head h1 span { background: var(--accent-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-  .hero-head p { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
-
-  .search-bar {
-    display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
-  }
-  .search-input-wrap {
-    position: relative; flex: 1; min-width: 240px;
-  }
-  .search-input-wrap input {
-    width: 100%; padding: 13px 16px 13px 42px;
-    border-radius: 13px; border: 1px solid var(--border-strong);
-    background: rgba(9, 11, 20, 0.88); color: var(--text); font-size: 15px; font-weight: 500;
-    outline: none; transition: border-color 0.18s, box-shadow 0.18s;
-  }
-  .search-input-wrap input:focus {
-    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(123, 112, 255, 0.22);
-  }
-  .search-icon {
-    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
-    color: var(--muted); font-size: 16px; pointer-events: none;
-  }
-
-  .segmented {
-    display: inline-flex; padding: 4px; border-radius: 12px;
-    background: rgba(9, 11, 20, 0.85); border: 1px solid var(--border);
-  }
-  .segmented button {
-    border: 0; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 600;
-    padding: 8px 12px; border-radius: 9px; cursor: pointer; transition: all 0.15s;
-  }
-  .segmented button.active {
-    background: rgba(123, 112, 255, 0.24); color: var(--text);
-    box-shadow: inset 0 0 0 1px rgba(123, 112, 255, 0.4);
+  .split-veil {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(11, 11, 10, 0.30) 0%,
+      rgba(11, 11, 10, 0.08) 46%,
+      rgba(11, 11, 10, 0.82) 100%
+    );
+    transition: opacity 0.55s var(--ease-lux);
   }
 
-  .btn {
-    border: 0; border-radius: 12px; padding: 11px 18px; font-size: 13.5px; font-weight: 700;
-    cursor: pointer; transition: transform 0.12s, opacity 0.15s, border-color 0.15s;
-    display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+  /* Hover / Focus dramatic vivid focus transition */
+  .split-stage:hover .split-col,
+  .split-stage:focus-within .split-col {
+    flex: 0.76;
   }
-  .btn:active { transform: translateY(1px); }
-  .btn-primary { background: var(--accent-grad); color: #090b15; box-shadow: 0 8px 20px rgba(123, 112, 255, 0.28); }
-  .btn-ghost { background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid var(--border); font-weight: 600; }
-  .btn-ghost:hover { border-color: var(--border-strong); background: rgba(255,255,255,0.09); }
-  .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 9px; }
+  .split-stage:hover .split-col .split-bg,
+  .split-stage:focus-within .split-col .split-bg {
+    filter: grayscale(94%) brightness(0.32) contrast(1.04);
+  }
 
-  /* Featured Artist Roster */
-  .roster-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 10px; margin-top: 16px;
+  .split-stage .split-col:hover,
+  .split-stage .split-col:focus-visible {
+    flex: 1.88;
   }
-  .artist-tile {
-    text-align: left; padding: 12px 14px; border-radius: 13px; cursor: pointer;
-    border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03);
-    color: var(--text); transition: all 0.16s; display: flex; flex-direction: column; gap: 3px;
+  .split-stage .split-col:hover .split-bg,
+  .split-stage .split-col:focus-visible .split-bg {
+    filter: grayscale(0%) brightness(0.96) contrast(1.08) saturate(1.12);
+    transform: scale(1.045);
   }
-  .artist-tile:hover { border-color: rgba(123, 112, 255, 0.55); background: rgba(123, 112, 255, 0.09); transform: translateY(-1px); }
-  .artist-tile .t-top { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 700; }
-  .artist-tile .t-sub { font-size: 12px; color: var(--muted); }
-  .quick-edge { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
-  .edge-pill {
-    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    border: 1px solid var(--border); background: rgba(255,255,255,0.03); color: var(--text-soft);
-    cursor: pointer; transition: all 0.15s;
+  .split-stage .split-col:hover .split-veil,
+  .split-stage .split-col:focus-visible .split-veil {
+    background: linear-gradient(
+      180deg,
+      rgba(11, 11, 10, 0.22) 0%,
+      rgba(11, 11, 10, 0.0) 50%,
+      rgba(11, 11, 10, 0.72) 100%
+    );
   }
-  .edge-pill:hover { border-color: var(--accent-pink); color: #fff; }
 
-  /* Workspace 2-Column */
-  .workspace {
-    display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.95fr);
-    gap: 20px; align-items: start;
+  .split-caption {
+    position: absolute;
+    left: 34px;
+    right: 34px;
+    bottom: 42px;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .split-num {
+    font-size: 11px;
+    letter-spacing: 0.24em;
+    color: rgba(245, 242, 235, 0.65);
+  }
+  .split-name {
+    font-family: var(--serif);
+    font-size: clamp(32px, 3.4vw, 54px);
+    font-weight: 400;
+    line-height: 1.04;
+    letter-spacing: 0.02em;
+    color: #fbf9f4;
+  }
+  .split-sub {
+    font-size: 12.5px;
+    color: rgba(245, 242, 235, 0.74);
+    letter-spacing: 0.06em;
+  }
+  .split-reveal {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.26);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.45s var(--ease-lux), transform 0.55s var(--ease-lux);
+  }
+  .split-col:hover .split-reveal,
+  .split-col:focus-visible .split-reveal {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .split-tag {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    color: rgba(245, 242, 235, 0.8);
+    text-transform: uppercase;
+  }
+  .split-enter {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #fff;
+  }
+
+  @media (max-width: 860px) {
+    .landing-view { height: auto; min-height: 100vh; }
+    .landing-nav { position: sticky; background: var(--obsidian); padding: 16px 20px; }
+    .landing-issue { display: none; }
+    .split-stage { flex-direction: column; height: auto; }
+    .split-col { min-height: 36vh; border-right: 0; border-bottom: 1px solid var(--hairline-dark); }
+    .split-reveal { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .split-col, .split-bg, .split-reveal { transition: none !important; }
+  }
+
+  /* =========================================================
+     VIEW 2: AESOP WARM IVORY EDITORIAL ARCHIVE & CATALOG
+     ========================================================= */
+  .archive-view {
+    display: none;
+    min-height: 100vh;
+    background: var(--ivory);
+    color: var(--ink);
+  }
+  body.mode-archive .archive-view { display: block; }
+
+  .archive-nav {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(245, 242, 235, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .archive-nav-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 0 32px;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .nav-group { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+  .nav-btn {
+    background: none;
+    border: 0;
+    padding: 6px 0;
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--stone);
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    position: relative;
+    transition: color 0.18s;
+  }
+  .nav-btn:hover, .nav-btn.active { color: var(--ink); }
+  .nav-btn.active::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: -2px;
+    height: 1px;
+    background: var(--ink);
+  }
+  .nav-brand {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .archive-container {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 48px 32px 96px;
+  }
+
+  /* Editorial Masthead */
+  .masthead {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
+    gap: 48px;
+    align-items: end;
+    padding-bottom: 42px;
+    border-bottom: 1px solid var(--ink);
+  }
+  @media (max-width: 900px) {
+    .masthead { grid-template-columns: 1fr; gap: 24px; }
+    .archive-nav-inner { padding: 0 18px; }
+    .archive-container { padding: 28px 18px 72px; }
+  }
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--stone);
+    margin-bottom: 12px;
+  }
+  .masthead h1 {
+    font-family: var(--serif);
+    font-size: clamp(38px, 4.5vw, 62px);
+    font-weight: 400;
+    line-height: 1.05;
+    margin: 0 0 12px;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .masthead-sub {
+    font-size: 14px;
+    color: var(--ink-soft);
+    max-width: 600px;
+    margin: 0 0 24px;
+  }
+  .masthead-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 18px;
+    font-size: 12px;
+    color: var(--stone);
+  }
+  .masthead-meta a { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+  .masthead-visual {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .masthead-photo {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    background-size: cover;
+    background-position: center;
+    border: 1px solid var(--hairline);
+  }
+  .photo-caption {
+    font-size: 11px;
+    color: var(--stone);
+    letter-spacing: 0.03em;
+  }
+
+  /* Filter Toolbar (Aesop understated line) */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: 36px;
+  }
+  .filter-links {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .f-link {
+    background: none;
+    border: 0;
+    padding: 4px 0;
+    font-size: 13px;
+    color: var(--stone);
+    cursor: pointer;
+    border-bottom: 1px solid transparent;
+    transition: all 0.15s;
+  }
+  .f-link.active, .f-link:hover { color: var(--ink); }
+  .f-link.active { border-bottom-color: var(--ink); font-weight: 600; }
+  .divider-dot { color: var(--hairline); }
+
+  .editorial-btn {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    padding: 9px 16px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: background 0.18s, color 0.18s;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .editorial-btn:hover { background: var(--ink); color: var(--ivory); }
+  .editorial-btn.subtle { border-color: var(--hairline); color: var(--ink-soft); }
+  .editorial-btn.subtle:hover { border-color: var(--ink); background: transparent; color: var(--ink); }
+  .editorial-btn.filled { background: var(--ink); color: var(--ivory); }
+  .editorial-btn.filled:hover { background: #34332f; }
+
+  /* Notice / Warning Strip */
+  .notice-strip {
+    padding: 14px 18px;
+    margin-bottom: 24px;
+    border-left: 2px solid var(--ochre);
+    background: var(--linen);
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+  .notice-strip.ok { border-left-color: var(--forest); }
+  .notice-strip.err { border-left-color: var(--rust); color: var(--rust); }
+
+  /* 5-Tier Action Sections */
+  .tier-section { margin-bottom: 52px; }
+  .tier-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--ink);
+    margin-bottom: 0;
+  }
+  .tier-head h2 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .tier-head span {
+    font-size: 11.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--stone);
+  }
+
+  /* Aesop Catalog Row (Schedule / Concert / Popup / Broadcast) */
+  .catalog-row {
+    display: grid;
+    grid-template-columns: 185px minmax(0, 1fr) 235px;
+    gap: 28px;
+    padding: 26px 0;
+    border-bottom: 1px solid var(--hairline);
+    align-items: start;
   }
   @media (max-width: 960px) {
-    .workspace { grid-template-columns: 1fr; }
+    .catalog-row { grid-template-columns: 1fr; gap: 14px; }
+  }
+  .row-left { display: flex; flex-direction: column; gap: 6px; }
+  .row-date { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .row-artist-tag {
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--stone);
   }
 
-  .panel {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: var(--radius-lg); padding: 20px; box-shadow: var(--shadow);
+  .status-tag {
+    display: inline-block;
+    width: fit-content;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    padding: 2px 8px;
+    border: 1px solid var(--hairline);
+    color: var(--ink-soft);
   }
-  .sticky-panel { position: sticky; top: 82px; }
-  .panel-header {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px;
-  }
-  .panel-header h2 { margin: 0; font-size: 16px; font-weight: 800; }
+  .status-tag.live { border-color: var(--forest); color: var(--forest); }
+  .status-tag.closed { border-color: var(--rust); color: var(--rust); }
+  .status-tag.warn { border-color: var(--ochre); color: var(--ochre); }
+  .status-tag.scheduled { border-color: var(--slate); color: var(--slate); }
 
-  /* Alerts */
-  .banner {
-    border-radius: 12px; padding: 12px 14px; font-size: 13px; margin-bottom: 12px;
-    border: 1px solid var(--border);
+  .row-title {
+    font-family: var(--serif);
+    font-size: 21px;
+    font-weight: 500;
+    line-height: 1.32;
+    margin: 0 0 10px;
+    color: var(--ink);
   }
-  .banner.ok { background: rgba(16, 185, 129, 0.11); border-color: rgba(52, 211, 153, 0.35); color: #a7f3d0; }
-  .banner.warn { background: rgba(245, 158, 11, 0.11); border-color: rgba(251, 191, 36, 0.35); color: #fde68a; }
-  .banner.err { background: rgba(244, 63, 94, 0.12); border-color: rgba(251, 113, 133, 0.4); color: #fecdd3; }
-
-  /* Event Ticket Cards */
-  .event-card {
-    position: relative; overflow: hidden;
-    background: var(--surface-elev); border: 1px solid var(--border);
-    border-radius: 15px; padding: 16px 16px 14px 20px; margin-bottom: 12px;
-    transition: border-color 0.15s;
+  .fact-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    margin-bottom: 10px;
   }
-  .event-card:hover { border-color: var(--border-strong); }
-  .event-card::before {
-    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
-    background: var(--strip, var(--accent));
-  }
-  .kind-concert { --strip: #a855f7; }
-  .kind-campaign { --strip: #f472b6; }
-  .kind-popup { --strip: #38bdf8; }
-  .kind-broadcast { --strip: #fbbf24; }
-  .kind-video { --strip: #fb7185; }
-  .kind-store_notice { --strip: #818cf8; }
-  .kind-release { --strip: #34d399; }
+  .fact-strip span b { color: var(--ink); font-weight: 600; margin-left: 4px; }
 
-  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-  .card-title { font-size: 15px; font-weight: 700; line-height: 1.4; color: #fff; }
-  .card-badges { display: flex; flex-wrap: wrap; gap: 5px; flex-shrink: 0; }
-
-  .time-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-    gap: 8px; margin: 12px 0; padding: 10px 12px;
-    border-radius: 11px; background: rgba(7, 9, 17, 0.55); border: 1px solid rgba(255,255,255,0.05);
-  }
-  .time-cell label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
-  .time-cell div { font-size: 12.5px; font-weight: 600; color: var(--text); }
-
-  .window-box {
-    margin: 10px 0; padding: 11px 13px; border-radius: 11px;
-    background: rgba(10, 13, 24, 0.72); border: 1px dashed rgba(255,255,255,0.14);
-    display: grid; gap: 6px;
-  }
-  .window-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; }
-  .window-meta { font-size: 12px; color: var(--text-soft); display: flex; flex-wrap: wrap; gap: 12px; }
-
-  .card-actions {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 10px;
-    padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.06);
-  }
-  .card-actions a.ext { margin-left: auto; font-size: 12px; font-weight: 600; color: #a5b4fc; text-decoration: none; }
-  .card-actions a.ext:hover { text-decoration: underline; }
-
-  /* ICS Pass Card */
-  .ics-pass {
-    border-radius: 15px; padding: 16px;
-    background: linear-gradient(145deg, rgba(16, 185, 129, 0.16), rgba(123, 112, 255, 0.14));
-    border: 1px solid rgba(52, 211, 153, 0.4);
-    margin-bottom: 14px;
-  }
-  .ics-pass h3 { margin: 0 0 6px; font-size: 15px; color: #ecfdf5; }
-  .ics-kv { font-size: 12.5px; color: var(--text-soft); display: grid; gap: 4px; margin: 10px 0 12px; }
-  .ics-kv code { color: #a7f3d0; font-size: 12px; }
-
-  /* Detail Panel */
-  .detail-notes { margin: 10px 0; padding-left: 18px; font-size: 13px; color: var(--text-soft); }
-  .detail-notes li { margin-bottom: 5px; }
-  .empty-state {
-    text-align: center; padding: 34px 16px; color: var(--muted); font-size: 13.5px;
-    border: 1px dashed var(--border); border-radius: 14px;
+  .ticket-inline {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: var(--paper);
+    border: 1px solid var(--hairline);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
   }
 
-  /* Collapsible MCP Inspector */
-  .inspector-drawer {
-    margin-top: 22px; display: none;
+  .row-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
   }
-  .inspector-drawer.open { display: block; }
-  pre.codebox {
-    margin: 0; background: #05070e; border: 1px solid var(--border);
-    border-radius: 12px; padding: 14px; font-size: 12px; overflow-x: auto;
-    max-height: 360px; color: #c7d2fe; line-height: 1.5;
+  .row-actions .editorial-btn { justify-content: space-between; }
+
+  /* Aesop Boutique Product / Video Grid (2-column spacious) */
+  .media-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--hairline);
   }
-  a { color: #a5b4fc; }
+  @media (max-width: 820px) { .media-grid { grid-template-columns: 1fr; } }
+  .media-card {
+    padding: 28px 26px 26px 0;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .media-card:nth-child(even) {
+    padding-left: 28px;
+    padding-right: 0;
+    border-left: 1px solid var(--hairline);
+  }
+  @media (max-width: 820px) {
+    .media-card, .media-card:nth-child(even) { padding: 22px 0; border-left: 0; }
+  }
+  .media-card h3 {
+    margin: 6px 0 4px;
+    font-family: var(--serif);
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.38;
+  }
+  .media-meta { font-size: 12px; color: var(--stone); display: flex; gap: 10px; flex-wrap: wrap; }
+  .media-links { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 12px; }
+  .text-action {
+    background: none; border: 0; padding: 0; cursor: pointer;
+    font-size: 12px; font-weight: 600; color: var(--ink);
+    text-decoration: underline; text-underline-offset: 4px;
+  }
+  .text-action.muted { color: var(--stone); font-weight: 500; }
+
+  /* =========================================================
+     RIGHT SLIDE-OVER SHEET (Feature 3 JP-KR Diff + Feature 4 Travel + ICS)
+     ========================================================= */
+  .sheet-backdrop {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(18, 17, 15, 0.46);
+    display: none;
+    justify-content: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: min(560px, 100vw);
+    height: 100vh;
+    overflow-y: auto;
+    background: var(--ivory);
+    color: var(--ink);
+    border-left: 1px solid var(--ink);
+    padding: 32px 30px 60px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .sheet-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-bottom: 14px; border-bottom: 1px solid var(--ink);
+  }
+  .sheet h3 { font-family: var(--serif); font-size: 26px; font-weight: 500; margin: 0; line-height: 1.25; }
+  .sheet-sec-title {
+    font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--stone); margin-bottom: 10px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .pair-table { display: grid; gap: 12px; }
+  .pair-item {
+    background: var(--paper); border: 1px solid var(--hairline);
+    padding: 12px 14px; display: grid; gap: 6px; font-size: 13px;
+  }
+  .pair-label { font-size: 11px; letter-spacing: 0.1em; color: var(--stone); text-transform: uppercase; }
+  .pair-ja { font-size: 12.5px; color: var(--ink-soft); border-left: 2px solid var(--hairline); padding-left: 10px; }
+  .pair-ko { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+
+  .travel-card {
+    background: var(--linen); border: 1px solid var(--hairline);
+    padding: 16px; display: grid; gap: 8px; font-size: 13px;
+  }
+  .travel-row { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid rgba(0,0,0,0.06); padding-bottom: 6px; }
+  .travel-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .travel-row span:first-child { color: var(--stone); white-space: nowrap; }
+  .travel-row span:last-child { color: var(--ink); font-weight: 500; text-align: right; }
+
+  .ics-ticket {
+    background: var(--paper); border: 1px solid var(--forest);
+    padding: 18px; display: grid; gap: 10px;
+  }
+  .ics-ticket.blocked { border-color: var(--rust); }
+
+  /* =========================================================
+     FEATURE 5: MINIMAL CMD+K COMMAND MODAL + JSON INSPECTOR
+     ========================================================= */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(11, 11, 10, 0.56);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 12vh;
+  }
+  .modal-backdrop.open { display: flex; }
+  .cmd-modal {
+    width: min(620px, 92vw);
+    background: var(--ivory);
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    padding: 24px;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.35);
+  }
+  .cmd-input-row {
+    display: flex; gap: 10px; border-bottom: 1px solid var(--ink); padding-bottom: 12px;
+  }
+  .cmd-input-row input {
+    flex: 1; border: 0; background: transparent; font-family: var(--sans);
+    font-size: 16px; color: var(--ink); outline: none;
+  }
+  .cmd-presets {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;
+  }
+  .cmd-result { margin-top: 16px; }
+
+  pre.json-box {
+    margin: 0; background: #141413; color: #e5e1d8;
+    padding: 16px; font-size: 11.5px; overflow: auto; max-height: 60vh; line-height: 1.5;
+  }
+  .empty-editorial {
+    padding: 56px 20px; text-align: center;
+    color: var(--stone); font-size: 14px;
+    border-bottom: 1px solid var(--hairline);
+  }
 </style>
 </head>
 <body>
 
-<header class="topbar">
-  <div class="topbar-inner">
-    <div class="brand">
-      <div class="brand-mark">ON</div>
-      <div>
-        <div class="brand-title">오시노트 <span class="badge accent">Oshi Note · MCP v1</span></div>
-        <div class="brand-sub">언어 장벽을 넘는 J-POP 공식 공지·마감·캘린더 에이전트</div>
-      </div>
+<!-- ==================== VIEW 1: 3-COLUMN SPLIT HERO ==================== -->
+<section class="landing-view" id="landing-view">
+  <header class="landing-nav">
+    <span class="wordmark" onclick="goLanding()">OSHI NOTE</span>
+    <span class="landing-issue">TOKYO — SEOUL · J-POP OFFICIAL SCHEDULE ARCHIVE</span>
+    <div class="landing-links">
+      <button class="ghost-link" onclick="openDigest()">3팀 통합 브리핑</button>
+      <button class="ghost-link" onclick="openCmdModal()">검색 ⌘K</button>
     </div>
-    <div class="top-actions">
-      <span id="health-badge" class="badge"><span class="dot"></span>연결 확인 중...</span>
-      <span id="session-badge" class="badge">세션: 새 대화</span>
-      <button class="btn btn-ghost btn-sm" onclick="resetSession()">↺ 새 세션</button>
-      <button class="btn btn-ghost btn-sm" onclick="toggleInspector()">🧪 MCP JSON</button>
-    </div>
+  </header>
+
+  <div class="split-stage" id="split-stage">
+    <!-- Populated from /demo/meta -->
   </div>
-</header>
+</section>
 
-<div class="container">
-  <section class="hero">
-    <div class="hero-head">
-      <div>
-        <h1><span>“신청은 이미 끝났는데, 공연은 왜 내년에 있지?”</span></h1>
-        <p>한국어 별명으로 물으면 일본 공식 원문·실시간 피드에서 입장·개연·추첨 마감을 정확히 분리하고, 읽음 이후 변경과 .ics 캘린더까지 돌려줍니다.</p>
+<!-- ==================== VIEW 2: AESOP IVORY ARCHIVE ==================== -->
+<div class="archive-view" id="archive-view">
+  <header class="archive-nav">
+    <div class="archive-nav-inner">
+      <div class="nav-group">
+        <button class="nav-brand" onclick="goLanding()">← OSHI NOTE</button>
+        <span class="divider-dot">|</span>
+        <button class="nav-btn" data-nav="vaundy" onclick="enterArtist('vaundy')">01 Vaundy</button>
+        <button class="nav-btn" data-nav="back_number" onclick="enterArtist('back_number')">02 back number</button>
+        <button class="nav-btn" data-nav="higedan" onclick="enterArtist('higedan')">03 Official髭男dism</button>
+        <button class="nav-btn" data-nav="digest" onclick="openDigest()">ISSUE · 3팀 통합</button>
+      </div>
+      <div class="nav-group">
+        <span id="session-indicator" style="font-size:11.5px; color:var(--stone);">새 세션</span>
+        <button class="nav-btn" onclick="openCmdModal()">⌘K 검색</button>
+        <button class="nav-btn" onclick="resetSession()">새 세션</button>
+        <button class="nav-btn" onclick="openJsonModal()">MCP JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="archive-container">
+    <section class="masthead" id="masthead"></section>
+
+    <div class="toolbar">
+      <div class="filter-links">
+        <button class="f-link active" data-period="upcoming" onclick="setPeriod('upcoming')">다가오는 일정 (1년)</button>
+        <button class="f-link" data-period="week" onclick="setPeriod('week')">이번 주 (7일)</button>
+        <button class="f-link" data-period="recent" onclick="setPeriod('recent')">최근 30일 · 실시간 피드</button>
+        <span class="divider-dot">|</span>
+        <button class="f-link active" data-filter="unseen" onclick="setFilter('unseen')">안 본 소식만</button>
+        <button class="f-link" data-filter="all" onclick="setFilter('all')">전체 아카이브</button>
+      </div>
+      <div class="filter-links" id="toolbar-right">
+        <span id="seen-counter" style="font-size:12px; color:var(--stone);"></span>
+        <button class="editorial-btn subtle" onclick="reloadCurrentView()">↻ 같은 세션 재조회</button>
       </div>
     </div>
 
-    <div class="search-bar">
-      <div class="search-input-wrap">
-        <span class="search-icon">🔍</span>
-        <input id="query-input" value="바운디" placeholder="아티스트 이름 또는 별명 입력 (예: 수염단, 바운디, 백넘버 밴드, YOASOBI)" onkeydown="if(event.key==='Enter') runResolveAndBrief()" />
-      </div>
-      <div class="segmented" id="period-group">
-        <button data-val="upcoming" class="active" onclick="setPeriod('upcoming')">다가오는 일정</button>
-        <button data-val="week" onclick="setPeriod('week')">이번 주</button>
-        <button data-val="recent" onclick="setPeriod('recent')">최근 30일</button>
-      </div>
-      <div class="segmented" id="filter-group">
-        <button data-val="unseen" class="active" onclick="setFilter('unseen')">안 본 소식</button>
-        <button data-val="all" onclick="setFilter('all')">전체</button>
-      </div>
-      <button class="btn btn-primary" onclick="runResolveAndBrief()">브리핑 조회</button>
+    <div id="archive-notices"></div>
+    <div id="archive-content"></div>
+  </main>
+</div>
+
+<!-- ==================== SLIDE-OVER DETAIL & ICS SHEET ==================== -->
+<div class="sheet-backdrop" id="sheet-backdrop" onclick="if(event.target===this) closeSheet()">
+  <aside class="sheet">
+    <div class="sheet-top">
+      <span style="font-size:11px; letter-spacing:0.2em; text-transform:uppercase; color:var(--stone);">FACT VERIFICATION &amp; CALENDAR PASS</span>
+      <button class="nav-btn" onclick="closeSheet()">닫기 ✕</button>
     </div>
+    <div id="sheet-ics-area"></div>
+    <div id="sheet-body"></div>
+  </aside>
+</div>
 
-    <div class="roster-grid">
-      <button class="artist-tile" onclick="quickRun('수염단', 'recent')">
-        <div class="t-top"><span>Official髭男dism</span><span class="badge accent">심층</span></div>
-        <div class="t-sub">별명 ‘수염단’ · 12/15 23:59 캠페인 · 실시간 스토어 &amp; 파트너 MV</div>
-      </button>
-      <button class="artist-tile" onclick="quickRun('바운디', 'upcoming')">
-        <div class="t-top"><span>Vaundy</span><span class="badge accent">심층</span></div>
-        <div class="t-sub">닫힌 11/26 Pia 추첨 차단 vs 2027-12-04 치바 공연 .ics</div>
-      </button>
-      <button class="artist-tile" onclick="quickRun('백넘버 밴드', 'upcoming')">
-        <div class="t-top"><span>back number</span><span class="badge accent">심층</span></div>
-        <div class="t-sub">12/16 도쿄 팝업(정원마감) · 12/04 종료 FC 추첨 · 생방송</div>
-      </button>
+<!-- ==================== CMD+K MINIMAL SEARCH MODAL ==================== -->
+<div class="modal-backdrop" id="cmd-modal" onclick="if(event.target===this) closeCmdModal()">
+  <div class="cmd-modal">
+    <div class="cmd-input-row">
+      <input id="cmd-input" placeholder="아티스트 이름·별명 검색 (예: 수염단, YOASOBI, 백넘버, 잡지 백넘버)" onkeydown="if(event.key==='Enter') runCmdSearch()" />
+      <button class="editorial-btn filled" onclick="runCmdSearch()">조회</button>
+      <button class="nav-btn" onclick="closeCmdModal()">✕</button>
     </div>
-
-    <div class="quick-edge">
-      <span style="font-size:12px; color:var(--muted); margin-right:4px;">엣지 케이스 즉시 검증:</span>
-      <button class="edge-pill" onclick="quickRun('YOASOBI', 'recent')">🌐 YOASOBI (범용 Wikidata+YouTube)</button>
-      <button class="edge-pill" onclick="quickRun('백넘버', 'upcoming')">❓ ‘백넘버’ 단독 (동명이인 되묻기)</button>
-      <button class="edge-pill" onclick="quickRun('잡지 백넘버', 'upcoming')">🚫 ‘잡지 백넘버’ (비음악 차단)</button>
-      <button class="edge-pill" onclick="quickRun('존재하지않는가수zxq999', 'recent')">🔎 없는 아티스트 (not_found)</button>
+    <div class="cmd-presets">
+      <button class="editorial-btn subtle" onclick="presetSearch('수염단')">수염단 (별명 정규화)</button>
+      <button class="editorial-btn subtle" onclick="presetSearch('YOASOBI')">YOASOBI (범용 Wikidata+YouTube)</button>
+      <button class="editorial-btn subtle" onclick="presetSearch('백넘버')">백넘버 (동명이인 되묻기)</button>
+      <button class="editorial-btn subtle" onclick="presetSearch('잡지 백넘버')">잡지 백넘버 (비음악 차단)</button>
+      <button class="editorial-btn subtle" onclick="presetSearch('존재하지않는가수zxq999')">없는 이름 (not_found)</button>
     </div>
-
-    <div id="resolve-banner" style="margin-top:14px;"></div>
-  </section>
-
-  <div class="workspace">
-    <!-- Left: Briefing Timeline -->
-    <section class="panel">
-      <div class="panel-header">
-        <h2 id="brief-heading">📋 공식 브리핑 타임라인</h2>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-          <span id="brief-meta" style="font-size:12px; color:var(--muted);"></span>
-          <button class="btn btn-ghost btn-sm" onclick="refreshBrief()">↻ 같은 세션 재조회</button>
-        </div>
-      </div>
-      <div id="brief-warnings"></div>
-      <div id="brief-list">
-        <div class="empty-state">위에서 아티스트 카드나 [브리핑 조회]를 눌러 실시간 공식 소식과 마감 판정을 확인해 보세요.</div>
-      </div>
-    </section>
-
-    <!-- Right: Detail & ICS Pass -->
-    <aside class="panel sticky-panel">
-      <div class="panel-header">
-        <h2>🎫 회차 대조 &amp; .ics 캘린더</h2>
-      </div>
-      <div id="ics-slot"></div>
-      <div id="detail-slot">
-        <div class="empty-state">왼쪽 브리핑 카드에서 <b>[상세 대조]</b> 또는 <b>[캘린더 .ics 발급]</b>을 누르면 현지·한국 시각 비교와 원문 근거가 여기에 표시됩니다.</div>
-      </div>
-    </aside>
+    <div class="cmd-result" id="cmd-result"></div>
   </div>
+</div>
 
-  <!-- Collapsible Developer MCP JSON Inspector -->
-  <section id="inspector-drawer" class="panel inspector-drawer">
-    <div class="panel-header">
-      <h2 id="inspector-title">🧪 마지막 MCP 도구 응답 JSON</h2>
-      <button class="btn btn-ghost btn-sm" onclick="toggleInspector()">닫기</button>
+<!-- ==================== DEVELOPER MCP JSON MODAL ==================== -->
+<div class="modal-backdrop" id="json-modal" onclick="if(event.target===this) closeJsonModal()">
+  <div class="cmd-modal" style="width:min(780px, 94vw);">
+    <div class="sheet-top" style="margin-bottom:14px;">
+      <span id="json-modal-title" style="font-size:12px; letter-spacing:0.16em; text-transform:uppercase;">MCP PROTOCOL INSPECTOR</span>
+      <button class="nav-btn" onclick="closeJsonModal()">닫기 ✕</button>
     </div>
-    <pre id="raw-json" class="codebox">{}</pre>
-  </section>
+    <pre id="raw-json" class="json-box">{}</pre>
+  </div>
 </div>
 
 <script>
-let state = {
+const appState = {
+  roster: [],
+  view: "landing", // 'landing' | 'artist' | 'digest'
   artistId: null,
+  artistObj: null,
   sessionRef: null,
   period: "upcoming",
   filter: "unseen",
+  currentEntries: [],
+  enrichmentMap: {},
+  tierMap: {},
 };
 
-const KIND_LABELS = {
-  concert: "공연",
-  broadcast: "방송",
-  video: "공식 영상",
-  campaign: "캠페인",
-  popup: "팝업",
-  store_notice: "스토어",
-  release: "발매",
-  notice: "공지",
-};
+const TIER_META = [
+  { key: "urgent", roman: "I", title: "지금 확인 · 마감 임박 및 변경", en: "IMMEDIATE ACTION & CHANGES" },
+  { key: "active", roman: "II", title: "진행 중 · 팝업 및 접수 창", en: "ONGOING & OPEN WINDOWS" },
+  { key: "upcoming", roman: "III", title: "예정 공연 · 방송 · 발매", en: "UPCOMING SHOWS & BROADCASTS" },
+  { key: "media", roman: "IV", title: "스토어 · 공식 영상 · 새 소식", en: "JOURNAL, STORE & OFFICIAL VIDEO", grid: true },
+  { key: "closed", roman: "V", title: "종료 · 마감 아카이브 (헛걸음 차단)", en: "CLOSED ARCHIVE" },
+];
 
-const STATUS_KO = {
+const STATUS_LABEL = {
   in_window: ["접수 중", "live"],
-  not_started: ["접수 예정", "accent"],
+  not_started: ["접수 예정", "scheduled"],
   closed: ["마감됨", "closed"],
   sold_out: ["매진", "closed"],
-  capacity_unknown: ["정원 마감형(잔여 미확인)", "warn"],
+  capacity_unknown: ["정원 마감형 · 잔여 미확인", "warn"],
   unverified: ["미확인", "warn"],
   cancelled: ["취소됨", "closed"],
-  scheduled: ["예정", "accent"],
+  scheduled: ["예정", "scheduled"],
   ongoing: ["진행 중", "live"],
   ended: ["종료", "closed"],
-  unknown: ["시각 미확인", ""],
+  unknown: ["공식 기록", ""],
 };
 
-function statusBadge(code) {
-  const [label, cls] = STATUS_KO[code] || [code, ""];
-  return `<span class="badge ${cls}">${label}</span>`;
+function statusTag(code) {
+  const [label, cls] = STATUS_LABEL[code] || [code, ""];
+  return `<span class="status-tag ${cls}">${label}</span>`;
 }
 
-function setPeriod(val) {
-  state.period = val;
-  document.querySelectorAll("#period-group button").forEach(b => b.classList.toggle("active", b.dataset.val === val));
-  if (state.artistId) refreshBrief();
+function updateSessionIndicator() {
+  const el = document.getElementById("session-indicator");
+  el.textContent = appState.sessionRef ? `세션 유지 (${appState.sessionRef.slice(0, 6)}…)` : "새 세션";
 }
 
-function setFilter(val) {
-  state.filter = val;
-  document.querySelectorAll("#filter-group button").forEach(b => b.classList.toggle("active", b.dataset.val === val));
-  if (state.artistId) refreshBrief();
+function setActiveNav(key) {
+  document.querySelectorAll(".archive-nav .nav-btn[data-nav]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.nav === key);
+  });
 }
 
-function toggleInspector() {
-  document.getElementById("inspector-drawer").classList.toggle("open");
+function goLanding() {
+  appState.view = "landing";
+  document.body.classList.remove("mode-archive");
+  window.scrollTo({ top: 0 });
 }
 
-function updateSessionBadge() {
-  const el = document.getElementById("session-badge");
-  if (state.sessionRef) {
-    el.textContent = `세션 유지 중 · ${state.sessionRef.slice(0, 6)}…`;
-    el.className = "badge live";
-  } else {
-    el.textContent = "세션: 새 대화";
-    el.className = "badge";
-  }
+function showArchiveMode() {
+  document.body.classList.add("mode-archive");
+  window.scrollTo({ top: 0 });
 }
 
-function resetSession() {
-  state.sessionRef = null;
-  updateSessionBadge();
-  document.getElementById("ics-slot").innerHTML =
-    '<div class="banner ok">새 세션을 시작했습니다. 이전 세션의 읽음 기록과 완전히 격리됩니다.</div>';
-  if (state.artistId) refreshBrief();
-}
-
-async function callTool(name, args) {
-  const res = await fetch(`/demo/call/${name}`, {
+async function apiCall(toolName, args) {
+  const res = await fetch(`/demo/call/${toolName}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(args),
   });
   const data = await res.json();
-  document.getElementById("inspector-title").textContent = `🧪 MCP 도구 응답 · ${name}`;
-  document.getElementById("raw-json").textContent = JSON.stringify({ tool: name, arguments: args, response: data }, null, 2);
+  document.getElementById("json-modal-title").textContent = `MCP TOOL · ${toolName}`;
+  document.getElementById("raw-json").textContent = JSON.stringify({ tool: toolName, arguments: args, response: data }, null, 2);
   return data;
 }
 
-function quickRun(query, period) {
-  document.getElementById("query-input").value = query;
-  state.period = period;
-  document.querySelectorAll("#period-group button").forEach(b => b.classList.toggle("active", b.dataset.val === period));
-  runResolveAndBrief();
-}
-
-async function runResolveAndBrief() {
-  const query = document.getElementById("query-input").value.trim();
-  if (!query) return;
-  const banner = document.getElementById("resolve-banner");
-  banner.innerHTML = '<div class="banner">아티스트 신원 확인 중 (resolve_artist)...</div>';
-  document.getElementById("ics-slot").innerHTML = "";
-
-  const r = await callTool("resolve_artist", { query });
-  if (!r.ok) {
-    banner.innerHTML = `<div class="banner err"><strong>[${r.error.code}]</strong> ${r.error.message}</div>`;
-    return;
-  }
-  const d = r.data;
-  if (d.resolution === "matched") {
-    state.artistId = d.artist.artist_id;
-    const covLabel = d.artist.coverage === "deep" ? "심층 검수 3팀" : "범용 공식 조회";
-    banner.innerHTML = `<div class="banner ok" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-      <div>
-        <strong>${d.artist.official_name}</strong>
-        ${d.artist.label_ko ? `(${d.artist.label_ko})` : ""}
-        · <span class="badge accent">${covLabel}</span>
-        · Wikidata <code>${d.artist.qid || "-"}</code>
+async function initLanding() {
+  const r = await fetch("/demo/meta");
+  const d = await r.json();
+  appState.roster = d.roster || [];
+  const stage = document.getElementById("split-stage");
+  stage.innerHTML = appState.roster.map(a => `
+    <button class="split-col" onclick="enterArtist('${a.artist_id}')" aria-label="${a.display_en} 아카이브로 이동">
+      <div class="split-bg" style="background-image:url('${a.image_url}')"></div>
+      <div class="split-veil"></div>
+      <div class="split-caption">
+        <span class="split-num">${a.index}</span>
+        <div class="split-name">${a.display_en}</div>
+        <div class="split-sub">${a.display_jp} · ${a.display_ko}</div>
+        <div class="split-reveal">
+          <span class="split-tag">${a.tagline}</span>
+          <span class="split-enter">ENTER →</span>
+        </div>
       </div>
-      ${d.artist.official_url ? `<a href="${d.artist.official_url}" target="_blank" style="font-weight:700;">공식 사이트 ↗</a>` : ""}
-    </div>`;
-    await refreshBrief();
-  } else if (d.resolution === "ambiguous") {
-    state.artistId = null;
-    const btns = d.candidates.map(c =>
-      `<button class="btn btn-primary btn-sm" onclick="selectCandidate('${c.artist_id}', '${c.official_name.replace(/'/g, "")}')">${c.official_name} (${c.label_ko || c.artist_id}) 선택</button>`
-    ).join(" ");
-    banner.innerHTML = `<div class="banner warn">
-      <div><strong>확인이 필요합니다 (ambiguous):</strong> ${d.question}</div>
-      <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">${btns}</div>
-    </div>`;
-    document.getElementById("brief-list").innerHTML = '<div class="empty-state">위에서 정확한 아티스트 후보를 선택해 주세요.</div>';
-  } else {
-    state.artistId = null;
-    banner.innerHTML = `<div class="banner warn"><strong>[${d.resolution}]</strong> ${d.question || "일치하는 음악 아티스트를 찾지 못했습니다."}</div>`;
-    document.getElementById("brief-list").innerHTML = '<div class="empty-state">조회할 아티스트가 확정되지 않았습니다. 허위 일정이나 추측 링크를 생성하지 않습니다.</div>';
-  }
+    </button>
+  `).join("");
 }
 
-async function selectCandidate(artistId, name) {
-  state.artistId = artistId;
-  await callTool("resolve_artist", { query: name, selected_artist_id: artistId });
-  document.getElementById("resolve-banner").innerHTML = `<div class="banner ok"><strong>후보 확정:</strong> ${name} (<code>${artistId}</code>)</div>`;
-  await refreshBrief();
+async function enterArtist(artistId, customArtistObj = null) {
+  appState.view = "artist";
+  appState.artistId = artistId;
+  appState.artistObj = customArtistObj;
+  showArchiveMode();
+  setActiveNav(artistId);
+  await loadArtistBrief();
 }
 
-async function refreshBrief() {
-  if (!state.artistId) return;
-  const listEl = document.getElementById("brief-list");
-  listEl.innerHTML = '<div class="empty-state">공식 검수 데이터와 실시간 Atom 피드를 병합하는 중...</div>';
+async function openDigest() {
+  appState.view = "digest";
+  appState.artistId = null;
+  showArchiveMode();
+  setActiveNav("digest");
+  await loadDigest();
+}
+
+function setPeriod(p) {
+  appState.period = p;
+  document.querySelectorAll(".f-link[data-period]").forEach(el => el.classList.toggle("active", el.dataset.period === p));
+  reloadCurrentView();
+}
+
+function setFilter(f) {
+  appState.filter = f;
+  document.querySelectorAll(".f-link[data-filter]").forEach(el => el.classList.toggle("active", el.dataset.filter === f));
+  reloadCurrentView();
+}
+
+function reloadCurrentView() {
+  if (appState.view === "digest") return loadDigest();
+  if (appState.view === "artist" && appState.artistId) return loadArtistBrief();
+}
+
+function resetSession() {
+  appState.sessionRef = null;
+  updateSessionIndicator();
+  document.getElementById("archive-notices").innerHTML =
+    '<div class="notice-strip ok">새 앱 세션을 시작했습니다. 이전 세션의 읽음 기록과 완전히 분리됩니다.</div>';
+  reloadCurrentView();
+}
+
+function renderMastheadForArtist(artist, sourceStatus) {
+  const prof = appState.roster.find(r => r.artist_id === artist.artist_id);
+  const idx = prof ? `ARCHIVE ${prof.index} · DEEP COVERAGE` : "GENERIC DISCOVERY · WIKIDATA + YOUTUBE";
+  const imgHtml = prof
+    ? `<div class="masthead-visual">
+         <div class="masthead-photo" style="background-image:url('${prof.image_url}')"></div>
+         <div class="photo-caption">${prof.artwork_credit}</div>
+       </div>`
+    : `<div class="masthead-visual">
+         <div class="masthead-photo" style="background:var(--linen);display:grid;place-items:center;font-family:var(--serif);font-size:28px;color:var(--stone);">${artist.official_name}</div>
+         <div class="photo-caption">Wikidata ${artist.qid || "-"} 교차 검증 · 공식 채널 범위 조회</div>
+       </div>`;
+
+  document.getElementById("masthead").innerHTML = `
+    <div>
+      <div class="eyebrow">${idx}</div>
+      <h1>${artist.official_name}</h1>
+      <p class="masthead-sub">
+        ${artist.label_ko ? `${artist.label_ko} · ` : ""}공식 공지·입장·개연·추첨 마감과 실시간 피드를 원문 근거와 함께 정리합니다.
+      </p>
+      <div class="masthead-meta">
+        <span>Wikidata <b>${artist.qid || "-"}</b></span>
+        <span>소스 상태 <b>${sourceStatus}</b></span>
+        ${artist.official_url ? `<a href="${artist.official_url}" target="_blank">공식 사이트 원문 ↗</a>` : ""}
+      </div>
+    </div>
+    ${imgHtml}
+  `;
+}
+
+function renderMastheadForDigest(digest) {
+  const counts = (digest.artists || []).map(a => `${a.official_name} (${a.count})`).join(" · ");
+  document.getElementById("masthead").innerHTML = `
+    <div>
+      <div class="eyebrow">MY OSHI ISSUE · COMBINED DIGEST</div>
+      <h1>3팀 통합 브리핑</h1>
+      <p class="masthead-sub">
+        Vaundy · back number · Official髭男dism의 마감 임박, 진행 중 팝업·캠페인, 예정 공연과 최신 공식 영상을 한 호의 매거진처럼 모아봅니다.
+      </p>
+      <div class="masthead-meta">
+        <span>${counts}</span>
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; align-items:flex-end; gap:10px;">
+      <button class="editorial-btn filled" onclick="markAllVisibleSeen()">표시된 소식 일괄 읽음 처리</button>
+      <span class="photo-caption">읽음 처리 후 재조회하면 안 본 새 소식과 변경 diff만 남습니다.</span>
+    </div>
+  `;
+}
+
+async function loadArtistBrief() {
+  const content = document.getElementById("archive-content");
+  content.innerHTML = '<div class="empty-editorial">공식 검수 기록과 실시간 피드를 조회하는 중...</div>';
 
   const args = {
-    artist_id: state.artistId,
-    period: state.period,
-    filter: state.filter,
+    artist_id: appState.artistId,
+    period: appState.period,
+    filter: appState.filter,
     limit: 10,
   };
-  if (state.sessionRef) args.session_ref = state.sessionRef;
-  const r = await callTool("get_artist_brief", args);
+  if (appState.sessionRef) args.session_ref = appState.sessionRef;
+
+  const r = await apiCall("get_artist_brief", args);
   if (!r.ok) {
-    listEl.innerHTML = `<div class="banner err"><strong>[${r.error.code}]</strong> ${r.error.message}</div>`;
+    document.getElementById("archive-notices").innerHTML =
+      `<div class="notice-strip err">[${r.error.code}] ${r.error.message}</div>`;
+    content.innerHTML = "";
     return;
   }
   const d = r.data;
   if (d.session_ref) {
-    state.sessionRef = d.session_ref;
-    updateSessionBadge();
+    appState.sessionRef = d.session_ref;
+    updateSessionIndicator();
+  }
+  appState.artistObj = d.artist;
+  appState.currentEntries = d.entries || [];
+  appState.enrichmentMap = (r._editorial && r._editorial.items) || {};
+  appState.tierMap = (r._editorial && r._editorial.tiers) || {};
+
+  renderMastheadForArtist(d.artist, r.source_status);
+  document.getElementById("seen-counter").textContent = `읽음 제외 ${d.seen_excluded}건`;
+  document.getElementById("archive-notices").innerHTML = (r.warnings || [])
+    .map(w => `<div class="notice-strip">${w}</div>`).join("");
+
+  renderTieredEntries(appState.currentEntries, false);
+}
+
+async function loadDigest() {
+  const content = document.getElementById("archive-content");
+  content.innerHTML = '<div class="empty-editorial">3팀 통합 매거진 브리핑을 구성하는 중...</div>';
+
+  const body = { period: appState.period, filter: appState.filter };
+  if (appState.sessionRef) body.session_ref = appState.sessionRef;
+  const res = await fetch("/demo/digest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const d = await res.json();
+  document.getElementById("json-modal-title").textContent = "COMBINED DIGEST · /demo/digest";
+  document.getElementById("raw-json").textContent = JSON.stringify(d, null, 2);
+
+  if (d.session_ref) {
+    appState.sessionRef = d.session_ref;
+    updateSessionIndicator();
+  }
+  appState.currentEntries = d.entries || [];
+  appState.enrichmentMap = {};
+  appState.tierMap = {};
+  for (const e of appState.currentEntries) {
+    appState.enrichmentMap[e.card.item_id] = e.editorial;
+    appState.tierMap[e.card.item_id] = e.action_tier;
   }
 
-  document.getElementById("brief-heading").textContent = `📋 ${d.artist.official_name} 공식 브리핑`;
-  document.getElementById("brief-meta").innerHTML =
-    `소스 <b>${r.source_status}</b> · 읽음 제외 <b>${d.seen_excluded}건</b>`;
-  document.getElementById("brief-warnings").innerHTML = (r.warnings || [])
-    .map(w => `<div class="banner warn">⚠️ ${w}</div>`).join("");
+  renderMastheadForDigest(d);
+  document.getElementById("seen-counter").textContent = `통합 읽음 제외 ${d.seen_excluded}건`;
+  document.getElementById("archive-notices").innerHTML = (d.warnings || [])
+    .map(w => `<div class="notice-strip">${w}</div>`).join("");
 
-  if (!d.entries.length) {
-    listEl.innerHTML = '<div class="empty-state">선택한 기간·필터에 해당하는 항목이 없습니다.<br/>[다가오는 일정] / [최근 30일] 또는 [전체] 필터로 전환해 보세요.</div>';
+  renderTieredEntries(appState.currentEntries, true);
+}
+
+function renderTieredEntries(entries, showArtistTag) {
+  const content = document.getElementById("archive-content");
+  if (!entries.length) {
+    content.innerHTML = `<div class="empty-editorial">
+      선택한 기간(${appState.period})·필터(${appState.filter})에 표시할 새 항목이 없습니다.<br/>
+      상단에서 <b>다가오는 일정</b>, <b>최근 30일</b> 또는 <b>전체 아카이브</b>로 전환해 보세요.
+    </div>`;
     return;
   }
 
-  listEl.innerHTML = d.entries.map(e => {
-    const c = e.card;
-    const kindLabel = KIND_LABELS[c.kind] || c.kind;
-    const readBadge = e.read_state === "new"
-      ? `<span class="badge live">NEW · r${c.revision}</span>`
-      : e.read_state === "changed"
-      ? `<span class="badge warn">변경됨 · r${c.revision}</span>`
-      : `<span class="badge">읽음 · r${c.revision}</span>`;
+  const buckets = { urgent: [], active: [], upcoming: [], media: [], closed: [] };
+  for (const e of entries) {
+    const tier = appState.tierMap[e.card.item_id] || "media";
+    (buckets[tier] || buckets.media).push(e);
+  }
 
-    const diffsHtml = (e.changes || []).length
-      ? `<div class="banner warn" style="margin:8px 0 0;"><b>변경 내역:</b> ${e.changes.map(ch => `${ch.field}: ${ch.before || "-"} → ${ch.after || "-"}`).join(" / ")}</div>`
-      : "";
-
-    const winsHtml = (e.windows || []).map(w => `
-      <div class="window-box">
-        <div class="window-top">
-          <div><strong>${w.provider}</strong> <span style="color:var(--muted);font-size:12px;">(${w.window_type})</span></div>
-          ${statusBadge(w.status)}
+  content.innerHTML = TIER_META.filter(t => buckets[t.key].length > 0).map(tier => {
+    const list = buckets[tier.key];
+    const bodyHtml = tier.grid
+      ? `<div class="media-grid">${list.map(e => renderMediaCard(e, showArtistTag)).join("")}</div>`
+      : list.map(e => renderCatalogRow(e, showArtistTag)).join("");
+    return `
+      <section class="tier-section">
+        <div class="tier-head">
+          <h2>${tier.roman}. ${tier.title}</h2>
+          <span>${tier.en} · ${list.length}</span>
         </div>
-        <div class="window-meta">
-          <span>마감: <b>${w.closes.display_local || "미확인"}</b> ${w.closes.timezone_basis === "assumed_local" ? "(현지 추정)" : ""}</span>
-          ${w.result.display_local ? `<span>당첨 발표: <b>${w.result.display_local}</b></span>` : ""}
-        </div>
-        ${w.eligibility ? `<div style="font-size:12px;color:var(--muted);">${w.eligibility}</div>` : ""}
-        <div>
-          <button class="btn btn-ghost btn-sm" onclick="exportIcs('${c.item_id}', ${c.revision}, 'window_close', '${w.window_id}')">📅 마감 .ics 발급</button>
-        </div>
-      </div>`).join("");
-
-    return `<article class="event-card kind-${c.kind}">
-      <div class="card-top">
-        <div class="card-title">${c.title}</div>
-        <div class="card-badges">
-          ${readBadge}
-          <span class="badge">${kindLabel}</span>
-          ${statusBadge(c.event_status)}
-        </div>
-      </div>
-      ${diffsHtml}
-      <div class="time-grid">
-        <div class="time-cell"><label>공지 / 게시 (KST)</label><div>${c.published.display_kst || "원문 미기재"}</div></div>
-        <div class="time-cell"><label>입장 (開場)</label><div>${c.doors.display_local || "-"}</div></div>
-        <div class="time-cell"><label>시작 / 개연 (開演)</label><div>${c.starts.display_local || "-"}</div></div>
-        <div class="time-cell"><label>장소 / 채널</label><div>${c.venue || c.role}</div></div>
-      </div>
-      ${winsHtml}
-      <div class="card-actions">
-        <button class="btn btn-ghost btn-sm" onclick="showDetails('${c.item_id}')">🔎 상세 대조</button>
-        <button class="btn btn-ghost btn-sm" onclick="markSeen('${c.item_id}', ${c.revision})">✓ 봤어요</button>
-        <button class="btn btn-primary btn-sm" onclick="exportIcs('${c.item_id}', ${c.revision}, 'event_start', null)">📅 회차 .ics 발급</button>
-        <a class="ext" href="${c.source_urls[0]}" target="_blank">공식 원문 ↗</a>
-      </div>
-    </article>`;
+        ${bodyHtml}
+      </section>`;
   }).join("");
 }
 
-async function showDetails(itemId) {
+function renderCatalogRow(e, showArtistTag) {
+  const c = e.card;
+  const dateDisplay = c.starts.display_local || c.published.display_kst || c.verified_on || "날짜 확인";
+  const readBadge = e.read_state === "changed"
+    ? `<span class="status-tag warn">변경됨 · r${c.revision}</span>`
+    : e.read_state === "new"
+    ? `<span class="status-tag live">NEW · r${c.revision}</span>`
+    : `<span class="status-tag">읽음 · r${c.revision}</span>`;
+
+  const diffsHtml = (e.changes || []).length
+    ? `<div class="notice-strip" style="margin:10px 0;">변경 내역: ${e.changes.map(ch => `${ch.field} (${ch.before || "-"} → ${ch.after || "-"})`).join(" / ")}</div>`
+    : "";
+
+  const winsHtml = (e.windows || []).map(w => `
+    <div class="ticket-inline">
+      <div>
+        <div style="font-weight:600; color:var(--ink);">${w.provider} · ${statusTag(w.status)}</div>
+        <div style="color:var(--stone); margin-top:4px;">
+          마감: ${w.closes.display_local || "미확인"} ${w.closes.timezone_basis === "assumed_local" ? "(현지 추정)" : ""}
+          ${w.result.display_local ? ` · 당첨 발표: ${w.result.display_local}` : ""}
+        </div>
+      </div>
+      <button class="editorial-btn subtle" onclick="openIcsAction('${c.item_id}', ${c.revision}, 'window_close', '${w.window_id}')">마감 .ics 발급 →</button>
+    </div>`).join("");
+
+  return `
+    <article class="catalog-row">
+      <div class="row-left">
+        ${showArtistTag ? `<span class="row-artist-tag">${e.artist_official_name || c.artist_id}</span>` : ""}
+        <div class="row-date">${dateDisplay}</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          ${statusTag(c.event_status)}
+          ${readBadge}
+        </div>
+      </div>
+
+      <div>
+        <h3 class="row-title">${c.title}</h3>
+        ${diffsHtml}
+        <div class="fact-strip">
+          <span>입장(開場)<b>${c.doors.display_local || "미기재"}</b></span>
+          <span>개연(開演)<b>${c.starts.display_local || "미기재"}</b></span>
+          <span>장소<b>${c.venue || c.role}</b></span>
+        </div>
+        ${winsHtml}
+      </div>
+
+      <div class="row-actions">
+        <button class="editorial-btn" onclick="openDetailSheet('${c.item_id}')"><span>원문 대조 · 체크카드</span><span>→</span></button>
+        <button class="editorial-btn subtle" onclick="openIcsAction('${c.item_id}', ${c.revision}, 'event_start', null)"><span>회차 시작 .ics</span><span>↓</span></button>
+        <div style="display:flex; justify-content:space-between; padding-top:4px;">
+          <button class="text-action" onclick="markOneSeen('${c.item_id}', ${c.revision})">✓ 봤어요 (읽음)</button>
+          <a class="text-action muted" href="${c.source_urls[0]}" target="_blank">공식 원문 ↗</a>
+        </div>
+      </div>
+    </article>`;
+}
+
+function renderMediaCard(e, showArtistTag) {
+  const c = e.card;
+  return `
+    <article class="media-card">
+      <div>
+        <div class="media-meta">
+          ${showArtistTag ? `<b style="color:var(--ink);">${e.artist_official_name || c.artist_id}</b>` : ""}
+          <span>${c.kind.toUpperCase()} · ${c.role}</span>
+          <span>${c.published.display_kst || c.verified_on || "-"}</span>
+          <span>${e.read_state.toUpperCase()}</span>
+        </div>
+        <h3>${c.title}</h3>
+      </div>
+      <div class="media-links">
+        <button class="text-action" onclick="openDetailSheet('${c.item_id}')">원문 대조</button>
+        <button class="text-action muted" onclick="markOneSeen('${c.item_id}', ${c.revision})">✓ 봤어요</button>
+        <a class="text-action muted" href="${c.source_urls[0]}" target="_blank" style="margin-left:auto;">공식 링크 ↗</a>
+      </div>
+    </article>`;
+}
+
+/* ==================== DETAIL SHEET (Features 3 & 4 + ICS) ==================== */
+async function openDetailSheet(itemId, presetIcsHtml = "") {
+  document.getElementById("sheet-backdrop").classList.add("open");
+  document.getElementById("sheet-ics-area").innerHTML = presetIcsHtml;
+  document.getElementById("sheet-body").innerHTML = '<div style="color:var(--stone);font-size:13px;">원문 근거를 불러오는 중...</div>';
+
   const args = { item_id: itemId };
-  if (state.sessionRef) args.session_ref = state.sessionRef;
-  const r = await callTool("get_event_details", args);
-  const slot = document.getElementById("detail-slot");
+  if (appState.sessionRef) args.session_ref = appState.sessionRef;
+  const r = await apiCall("get_event_details", args);
   if (!r.ok) {
-    slot.innerHTML = `<div class="banner err">[${r.error.code}] ${r.error.message}</div>`;
+    document.getElementById("sheet-body").innerHTML = `<div class="notice-strip err">[${r.error.code}] ${r.error.message}</div>`;
     return;
   }
   const c = r.data.card;
-  const notes = (r.data.notes || []).map(n => `<li>${n}</li>`).join("");
-  const links = (c.source_urls || []).map(u => `<div><a href="${u}" target="_blank">${u} ↗</a></div>`).join("");
-  slot.innerHTML = `
-    <div style="display:grid;gap:10px;">
-      <div>
-        <div style="font-size:15px;font-weight:800;margin-bottom:6px;">${c.title}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <span class="badge accent">판본 r${c.revision}</span>
-          ${statusBadge(c.event_status)}
-          <span class="badge">검수일 ${c.verified_on || "-"}</span>
-        </div>
+  const enrich = r._editorial || appState.enrichmentMap[itemId] || {};
+  const pairs = enrich.jp_kr_pairs || [];
+  const tc = enrich.travel_check || {};
+  const notes = r.data.notes || [];
+
+  const pairsHtml = pairs.map(p => `
+    <div class="pair-item">
+      <div class="pair-label">${p.label}</div>
+      <div class="pair-ja">🇯🇵 ${p.ja}</div>
+      <div class="pair-ko">🇰🇷 ${p.ko}</div>
+    </div>`).join("");
+
+  const winsBtns = (r.data.windows || []).map(w => `
+    <button class="editorial-btn subtle" onclick="openIcsAction('${c.item_id}', ${c.revision}, 'window_close', '${w.window_id}')">
+      ${w.provider} 마감 .ics 시도 (${w.status}) →
+    </button>`).join("");
+
+  document.getElementById("sheet-body").innerHTML = `
+    <div>
+      <div class="eyebrow" style="margin-bottom:6px;">${c.kind.toUpperCase()} · 판본 r${c.revision} · 검수 ${c.verified_on || "-"}</div>
+      <h3>${c.title}</h3>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:14px;">
+        <button class="editorial-btn filled" onclick="openIcsAction('${c.item_id}', ${c.revision}, 'event_start', null)">📅 회차 시작 .ics 발급</button>
+        <button class="editorial-btn subtle" onclick="markOneSeen('${c.item_id}', ${c.revision})">✓ 읽음 처리</button>
+        ${winsBtns}
       </div>
-      <div class="time-grid" style="grid-template-columns:1fr 1fr;">
-        <div class="time-cell"><label>현지 시각 (${c.starts.tzid || "-"})</label><div>${c.starts.display_local || "미확인"}</div></div>
-        <div class="time-cell"><label>한국 시각 (KST)</label><div>${c.starts.display_kst || "미확인"}</div></div>
-        <div class="time-cell"><label>입장 (開場)</label><div>${c.doors.display_local || "미확인"}</div></div>
-        <div class="time-cell"><label>시간대 근거</label><div>${c.starts.timezone_basis}</div></div>
+    </div>
+
+    <div>
+      <div class="sheet-sec-title">01 · 일본 원문 ↔ 한국어 핵심 팩트 1:1 대조</div>
+      <div class="pair-table">${pairsHtml}</div>
+    </div>
+
+    <div>
+      <div class="sheet-sec-title">02 · 한국 팬 원정 · 직관 체크카드</div>
+      <div class="travel-card">
+        <div class="travel-row"><span>시차 확인</span><span>${tc.timezone_note || "UTC+9 동일"}</span></div>
+        <div class="travel-row"><span>해외·예매 조건</span><span>${tc.overseas_ticket || "원문 확인"}</span></div>
+        <div class="travel-row"><span>현장 체크 팁</span><span>${tc.entry_tip || "-"}</span></div>
+        ${tc.maps_url ? `<div class="travel-row"><span>공연장 위치</span><span><a href="${tc.maps_url}" target="_blank" style="color:var(--ink);">Google Maps 열기 ↗</a></span></div>` : ""}
       </div>
-      ${notes ? `<ul class="detail-notes">${notes}</ul>` : ""}
-      <div style="font-size:12px;color:var(--muted);display:grid;gap:4px;">
-        <div style="font-weight:700;color:var(--text-soft);">공식 근거 링크</div>
-        ${links}
+    </div>
+
+    ${notes.length ? `<div>
+      <div class="sheet-sec-title">03 · 검수 유의사항</div>
+      <ul style="margin:0; padding-left:18px; font-size:13px; color:var(--ink-soft);">
+        ${notes.map(n => `<li style="margin-bottom:6px;">${n}</li>`).join("")}
+      </ul>
+    </div>` : ""}
+
+    <div>
+      <div class="sheet-sec-title">04 · 공식 원문 출처</div>
+      <div style="display:grid; gap:6px; font-size:12.5px;">
+        ${(c.source_urls || []).map(u => `<a href="${u}" target="_blank" style="color:var(--ink); word-break:break-all;">${u} ↗</a>`).join("")}
       </div>
-    </div>`;
+    </div>
+  `;
 }
 
-async function markSeen(itemId, revision) {
-  if (!state.sessionRef) return;
-  const r = await callTool("mark_items_seen", {
-    session_ref: state.sessionRef,
-    items: [{ item_id: itemId, revision }],
-  });
-  const slot = document.getElementById("ics-slot");
-  if (r.ok) {
-    slot.innerHTML = `<div class="banner ok">
-      <strong>✓ 읽음 기록 완료</strong> (<code>${itemId}</code> · r${revision})<br/>
-      이제 <b>[같은 세션 재조회]</b>를 누르면 안 본 소식 목록에서 자동 제외됩니다.
-    </div>`;
-  } else {
-    slot.innerHTML = `<div class="banner err">[${r.error.code}] ${r.error.message}</div>`;
-  }
+function closeSheet() {
+  document.getElementById("sheet-backdrop").classList.remove("open");
 }
 
-async function exportIcs(itemId, revision, target, windowId) {
+async function openIcsAction(itemId, revision, target, windowId) {
   const args = { item_id: itemId, revision, target };
   if (windowId) args.window_id = windowId;
-  const r = await callTool("export_calendar_ics", args);
-  const slot = document.getElementById("ics-slot");
+  const r = await apiCall("export_calendar_ics", args);
+
+  let icsHtml = "";
   if (!r.ok) {
-    slot.innerHTML = `<div class="banner err">
-      <strong>🛡️ 캘린더 발급 안전 차단 [${r.error.code}]</strong><br/>
-      ${r.error.message}
+    icsHtml = `<div class="ics-ticket blocked">
+      <div style="font-size:11px; letter-spacing:0.16em; color:var(--rust); font-weight:700;">SAFETY GUARD · ${r.error.code}</div>
+      <div style="font-size:13.5px; color:var(--ink);">${r.error.message}</div>
     </div>`;
-    return;
+  } else {
+    const u = new URL(r.data.url);
+    const localUrl = `${window.location.origin}${u.pathname}`;
+    icsHtml = `<div class="ics-ticket">
+      <div style="font-size:11px; letter-spacing:0.16em; color:var(--forest); font-weight:700;">RFC 5545 CALENDAR PASS ISSUED</div>
+      <div style="font-size:12.5px; color:var(--ink-soft);">
+        UID: <code>${r.data.uid}</code><br/>
+        UTC 시작: <code>${r.data.starts_at_utc}</code>
+      </div>
+      <div>
+        <a class="editorial-btn filled" href="${localUrl}" download="oshi-event.ics">📥 oshi-event.ics 다운로드</a>
+      </div>
+    </div>`;
   }
-  const u = new URL(r.data.url);
-  const dlUrl = `${window.location.origin}${u.pathname}`;
-  slot.innerHTML = `<div class="ics-pass">
-    <h3>✅ RFC 5545 캘린더 파일 발급 완료</h3>
-    <div class="ics-kv">
-      <div>고정 UID: <code>${r.data.uid}</code></div>
-      <div>UTC 시작: <code>${r.data.starts_at_utc}</code></div>
-      <div>링크 만료: <code>${r.data.expires_at}</code></div>
-    </div>
-    <a class="btn btn-primary btn-sm" href="${dlUrl}" download="oshi-event.ics">📥 oshi-event.ics 다운로드</a>
-  </div>`;
+
+  if (document.getElementById("sheet-backdrop").classList.contains("open")) {
+    document.getElementById("sheet-ics-area").innerHTML = icsHtml;
+  } else {
+    await openDetailSheet(itemId, icsHtml);
+  }
 }
 
-fetch("/readyz").then(r => r.json()).then(d => {
-  const b = document.getElementById("health-badge");
-  b.innerHTML = `<span class="dot"></span>정상 가동 · ${d.artists}팀 · ${d.items}건`;
-  b.className = "badge live";
-}).catch(() => {
-  const b = document.getElementById("health-badge");
-  b.textContent = "서버 점검 필요";
-  b.className = "badge closed";
+async function markOneSeen(itemId, revision) {
+  if (!appState.sessionRef) return;
+  const r = await apiCall("mark_items_seen", {
+    session_ref: appState.sessionRef,
+    items: [{ item_id: itemId, revision }],
+  });
+  if (r.ok) {
+    document.getElementById("archive-notices").innerHTML =
+      `<div class="notice-strip ok">읽음 기록 완료 (<code>${itemId}</code> · r${revision}). [같은 세션 재조회]를 누르면 안 본 소식 목록에서 제외됩니다.</div>`;
+  } else {
+    document.getElementById("archive-notices").innerHTML =
+      `<div class="notice-strip err">[${r.error.code}] ${r.error.message}</div>`;
+  }
+}
+
+async function markAllVisibleSeen() {
+  if (!appState.sessionRef || !appState.currentEntries.length) return;
+  const items = appState.currentEntries.slice(0, 10).map(e => ({
+    item_id: e.card.item_id,
+    revision: e.card.revision,
+  }));
+  const r = await apiCall("mark_items_seen", { session_ref: appState.sessionRef, items });
+  if (r.ok) {
+    document.getElementById("archive-notices").innerHTML =
+      `<div class="notice-strip ok">${r.data.accepted.length}건 일괄 읽음 처리 완료. 다시 조회하면 제외됩니다.</div>`;
+  }
+}
+
+/* ==================== FEATURE 5: CMD+K COMMAND MODAL ==================== */
+function openCmdModal() {
+  document.getElementById("cmd-modal").classList.add("open");
+  document.getElementById("cmd-result").innerHTML = "";
+  setTimeout(() => document.getElementById("cmd-input").focus(), 40);
+}
+function closeCmdModal() {
+  document.getElementById("cmd-modal").classList.remove("open");
+}
+function openJsonModal() {
+  document.getElementById("json-modal").classList.add("open");
+}
+function closeJsonModal() {
+  document.getElementById("json-modal").classList.remove("open");
+}
+
+function presetSearch(q) {
+  document.getElementById("cmd-input").value = q;
+  runCmdSearch();
+}
+
+async function runCmdSearch() {
+  const q = document.getElementById("cmd-input").value.trim();
+  if (!q) return;
+  const out = document.getElementById("cmd-result");
+  out.innerHTML = '<div style="font-size:13px; color:var(--stone);">resolve_artist 조회 중...</div>';
+  const r = await apiCall("resolve_artist", { query: q });
+  if (!r.ok) {
+    out.innerHTML = `<div class="notice-strip err">[${r.error.code}] ${r.error.message}</div>`;
+    return;
+  }
+  const d = r.data;
+  if (d.resolution === "matched") {
+    closeCmdModal();
+    appState.period = "recent";
+    document.querySelectorAll(".f-link[data-period]").forEach(el => el.classList.toggle("active", el.dataset.period === "recent"));
+    await enterArtist(d.artist.artist_id, d.artist);
+  } else if (d.resolution === "ambiguous") {
+    const btns = d.candidates.map(c =>
+      `<button class="editorial-btn filled" onclick="pickCmdCandidate('${c.artist_id}', '${c.official_name.replace(/'/g, "")}')">${c.official_name} (${c.label_ko || c.artist_id})로 이동 →</button>`
+    ).join(" ");
+    out.innerHTML = `<div class="notice-strip"><strong>확인 필요 (ambiguous):</strong> ${d.question}<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">${btns}</div></div>`;
+  } else {
+    out.innerHTML = `<div class="notice-strip"><strong>[${d.resolution}]</strong> ${d.question || "일치하는 음악 아티스트를 찾지 못했습니다."}</div>`;
+  }
+}
+
+async function pickCmdCandidate(artistId, name) {
+  await apiCall("resolve_artist", { query: name, selected_artist_id: artistId });
+  closeCmdModal();
+  await enterArtist(artistId);
+}
+
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    openCmdModal();
+  } else if (e.key === "Escape") {
+    closeCmdModal();
+    closeJsonModal();
+    closeSheet();
+  }
 });
+
+initLanding();
 </script>
 </body>
 </html>

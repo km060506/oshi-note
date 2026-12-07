@@ -48,6 +48,15 @@ async def test_healthz_and_readyz(tmp_path: Path):
             body = r.json()
             assert body["status"] == "ready"
             assert body["artists"] >= 3
+
+            meta = await client.get("/demo/meta")
+            assert meta.status_code == 200
+            roster = meta.json()["roster"]
+            assert [a["artist_id"] for a in roster] == ["vaundy", "back_number", "higedan"]
+            for a in roster:
+                img = await client.get(a["image_url"])
+                assert img.status_code == 200
+                assert len(img.content) > 10_000
     finally:
         await cm.__aexit__(None, None, None)
 

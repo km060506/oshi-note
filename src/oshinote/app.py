@@ -20,11 +20,18 @@ from mcp.shared.exceptions import McpError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
-from starlette.routing import Route
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
 from oshinote.calendar import render_calendar_for_token
 from oshinote.demo_ui import DEMO_HTML
+from oshinote.editorial import (
+    STATIC_DIR,
+    classify_action_tier,
+    get_item_enrichment,
+    get_roster_metadata,
+)
 from oshinote.ingest import Ingestor
 from oshinote.store import Store
 from oshinote.tools import TOOL_MAP, TOOLS, OshiService
@@ -190,6 +197,81 @@ def create_app(
     async def demo_index(_request: Request) -> HTMLResponse:
         return HTMLResponse(DEMO_HTML)
 
+    async def demo_meta(_request: Request) -> JSONResponse:
+        return JSONResponse({"roster": get_roster_metadata()})
+
+    async def demo_digest(request: Request) -> JSONResponse:
+        """Feature 2: 3-artist combined magazine digest ('My Oshi Issue')."""
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                body = {}
+        except Exception:
+            body = {}
+        period = body.get("period", "upcoming")
+        if period not in ("week", "upcoming", "recent"):
+            period = "upcoming"
+        flt = body.get("filter", "unseen")
+        if flt not in ("unseen", "all"):
+            flt = "unseen"
+        session_ref = body.get("session_ref")
+
+        as_of = service.now()
+        combined_entries: list[dict[str, Any]] = []
+        warnings: list[str] = []
+        seen_excluded_total = 0
+        artist_summaries: list[dict[str, Any]] = []
+
+        for aid in ("vaundy", "back_number", "higedan"):
+            call_args: dict[str, Any] = {
+                "artist_id": aid,
+                "period": period,
+                "filter": flt,
+                "limit": 10,
+            }
+            if session_ref:
+                call_args["session_ref"] = session_ref
+            res = await service.call("get_artist_brief", call_args)
+            if not res.get("ok"):
+                warnings.append(f"{aid}: {res['error']['message']}")
+                continue
+            d = res["data"]
+            if not session_ref and d.get("session_ref"):
+                session_ref = d["session_ref"]
+            seen_excluded_total += int(d.get("seen_excluded", 0))
+            warnings.extend(res.get("warnings", []))
+            artist_summaries.append(
+                {
+                    "artist_id": aid,
+                    "official_name": d["artist"]["official_name"],
+                    "count": len(d["entries"]),
+                    "source_status": res["source_status"],
+                }
+            )
+            for entry in d["entries"]:
+                enriched = dict(entry)
+                enriched["artist_official_name"] = d["artist"]["official_name"]
+                enriched["action_tier"] = classify_action_tier(entry, as_of)
+                enriched["editorial"] = get_item_enrichment(entry["card"]["item_id"], entry["card"])
+                combined_entries.append(enriched)
+
+        tier_rank = {"urgent": 0, "active": 1, "upcoming": 2, "media": 3, "closed": 4}
+        combined_entries.sort(
+            key=lambda e: (tier_rank.get(e["action_tier"], 9), e["card"]["item_id"])
+        )
+        return JSONResponse(
+            {
+                "ok": True,
+                "session_ref": session_ref,
+                "period": period,
+                "filter": flt,
+                "seen_excluded": seen_excluded_total,
+                "artists": artist_summaries,
+                "warnings": list(dict.fromkeys(warnings))[:12],
+                "entries": combined_entries,
+            }
+        )
+
     async def demo_call(request: Request) -> JSONResponse:
         tool_name = request.path_params.get("tool_name", "")
         tool_def = TOOL_MAP.get(tool_name)
@@ -203,6 +285,20 @@ def create_app(
         except Exception as exc:
             return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT", "message": str(exc)}}, status_code=400)
         result = await service.call(tool_name, args)
+        # Attach non-invasive UI editorial enrichment for demo console (MCP /mcp stays 100% strict v1 schema)
+        if result.get("ok") and result.get("data"):
+            as_of = service.now()
+            if tool_name == "get_artist_brief":
+                enrich_map = {}
+                tier_map = {}
+                for e in result["data"].get("entries", []):
+                    iid = e["card"]["item_id"]
+                    enrich_map[iid] = get_item_enrichment(iid, e["card"])
+                    tier_map[iid] = classify_action_tier(e, as_of)
+                result = {**result, "_editorial": {"items": enrich_map, "tiers": tier_map}}
+            elif tool_name == "get_event_details":
+                card = result["data"]["card"]
+                result = {**result, "_editorial": get_item_enrichment(card["item_id"], card)}
         return JSONResponse(result)
 
     async def healthz(_request: Request) -> JSONResponse:
@@ -255,9 +351,13 @@ def create_app(
         Route("/mcp", mcp_asgi, methods=["GET", "POST", "DELETE"]),
         Route("/mcp/", mcp_asgi, methods=["GET", "POST", "DELETE"]),
     ]
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
     if enable_demo:
         routes.insert(0, Route("/", demo_index, methods=["GET"]))
-        routes.insert(1, Route("/demo/call/{tool_name:str}", demo_call, methods=["POST"]))
+        routes.insert(1, Route("/demo/meta", demo_meta, methods=["GET"]))
+        routes.insert(2, Route("/demo/digest", demo_digest, methods=["POST"]))
+        routes.insert(3, Route("/demo/call/{tool_name:str}", demo_call, methods=["POST"]))
+        routes.insert(4, Mount("/static", app=StaticFiles(directory=str(STATIC_DIR)), name="static"))
     starlette_app = Starlette(routes=routes, lifespan=lifespan)
     starlette_app.state.store = store
     starlette_app.state.ingestor = ingestor
