@@ -16,7 +16,7 @@ ARTIST_EDITORIAL_PROFILE: dict[str, dict[str, Any]] = {
         "display_jp": "バウンディ",
         "display_ko": "바운디",
         "tagline": "2027–28 ARENA TOUR · NHK 紅白 · MTV SPECIAL",
-        "artwork_credit": "《雨の新宿大ガード》 · Kznrhsd · Wikimedia Commons (CC0)",
+        "artwork_credit": "Stage Live Visual · Luz ArcSan · Wikimedia Commons (CC BY 4.0)",
         "accent": "#c85a32",
     },
     "back_number": {
@@ -25,7 +25,7 @@ ARTIST_EDITORIAL_PROFILE: dict[str, dict[str, Any]] = {
         "display_jp": "バックナンバー",
         "display_ko": "백넘버",
         "tagline": "HARAJUKU POP-UP · ONE ROOM PARTY VOL.8 · DORAEMON 2027",
-        "artwork_credit": "《Raindrops on a window with vibrant bokeh lights》 · DP Singh Bhullar · Wikimedia Commons (CC BY-SA 4.0)",
+        "artwork_credit": "Stage Live Visual · AngMoKio · Wikimedia Commons (CC BY-SA 2.5)",
         "accent": "#9a6b3f",
     },
     "higedan": {
@@ -34,7 +34,7 @@ ARTIST_EDITORIAL_PROFILE: dict[str, dict[str, Any]] = {
         "display_jp": "Official髭男dism",
         "display_ko": "오피셜히게단디즘 (히게단)",
         "tagline": "EVERGREEN CAMPAIGN · OFFICIAL STORE · FM FUJI",
-        "artwork_credit": "《Kissingen Steinway & Sons piano》 · Ermell · Wikimedia Commons (CC BY-SA 4.0)",
+        "artwork_credit": "Stage Live Visual · Maggie St. Thomas · Wikimedia Commons (CC BY-SA 4.0)",
         "accent": "#8c6d46",
     },
 }
