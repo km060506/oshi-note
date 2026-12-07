@@ -1,0 +1,786 @@
+{
+  "seed_version": "2026-12-07-v1",
+  "verified_on": "2026-12-07",
+  "verified_at": "2026-12-07T01:05:00+09:00",
+  "artists": [
+    {
+      "id": "higedan",
+      "official_name": "Official髭男dism",
+      "label_ko": "오피셜히게단디즘 (히게단)",
+      "market": "jp",
+      "coverage": "deep",
+      "qid": "Q48748934",
+      "mbid": "6dddd7a2-5583-49d0-a8b2-9ee46d04f27e",
+      "itunes_id": "960568308",
+      "channel_id": "UC3vg17IZ1IV73xx069jG44w",
+      "youtube_handle": "@officialhigedandism",
+      "official_url": "https://higedan.com/",
+      "source_urls": [
+        "https://higedan.com/",
+        "https://www.wikidata.org/wiki/Q48748934",
+        "https://www.youtube.com/@officialhigedandism"
+      ],
+      "aliases": [
+        {"text": "히게단", "ambiguous": false},
+        {"text": "히게댄", "ambiguous": false},
+        {"text": "오피셜히게단디즘", "ambiguous": false},
+        {"text": "오피셜 히게단 디즘", "ambiguous": false},
+        {"text": "수염단", "ambiguous": false},
+        {"text": "Official髭男dism", "ambiguous": false},
+        {"text": "Official Hige Dandism", "ambiguous": false},
+        {"text": "Higedan", "ambiguous": false},
+        {"text": "ヒゲダン", "ambiguous": false},
+        {"text": "オフィシャルヒゲダンディズム", "ambiguous": false}
+      ]
+    },
+    {
+      "id": "vaundy",
+      "official_name": "Vaundy",
+      "label_ko": "바운디",
+      "market": "jp",
+      "coverage": "deep",
+      "qid": "Q97031297",
+      "mbid": "114b26ff-a1fe-41f3-9df8-5c093afe9c56",
+      "itunes_id": "1487570516",
+      "channel_id": "UC1FQWQ3y3-e8l1pCtWhJt5A",
+      "youtube_handle": "@Vaundy",
+      "official_url": "https://vaundy.jp/",
+      "source_urls": [
+        "https://vaundy.jp/",
+        "https://www.wikidata.org/wiki/Q97031297",
+        "https://www.youtube.com/@Vaundy"
+      ],
+      "aliases": [
+        {"text": "바운디", "ambiguous": false},
+        {"text": "바운디이", "ambiguous": false},
+        {"text": "바운데이", "ambiguous": false},
+        {"text": "Vaundy", "ambiguous": false},
+        {"text": "VAUNDY", "ambiguous": false},
+        {"text": "バウンディ", "ambiguous": false},
+        {"text": "ヴァウンディ", "ambiguous": false}
+      ]
+    },
+    {
+      "id": "back_number",
+      "official_name": "back number",
+      "label_ko": "백넘버",
+      "market": "jp",
+      "coverage": "deep",
+      "qid": "Q1960142",
+      "mbid": "f35bfbe2-d30e-402c-9ac1-fa5f90b72ec2",
+      "itunes_id": "302361237",
+      "channel_id": "UCgipy6-EqjT-1BCDndXX1PA",
+      "youtube_handle": "@backnumberchannel",
+      "official_url": "https://backnumber.info/",
+      "source_urls": [
+        "https://backnumber.info/",
+        "https://www.wikidata.org/wiki/Q1960142",
+        "https://www.youtube.com/@backnumberchannel"
+      ],
+      "aliases": [
+        {"text": "백넘버", "ambiguous": true},
+        {"text": "백 넘버", "ambiguous": true},
+        {"text": "백넘바", "ambiguous": false},
+        {"text": "백넘벌", "ambiguous": false},
+        {"text": "back number", "ambiguous": true},
+        {"text": "backnumber", "ambiguous": false},
+        {"text": "バックナンバー", "ambiguous": true},
+        {"text": "밴드 백넘버", "ambiguous": false},
+        {"text": "백넘버 밴드", "ambiguous": false}
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "src_higedan_yt_atom",
+      "artist_id": "higedan",
+      "canonical_url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC3vg17IZ1IV73xx069jG44w",
+      "kind": "youtube_atom",
+      "publisher": "YouTube (@officialhigedandism)",
+      "access_policy": "public_feed",
+      "ttl_seconds": 900
+    },
+    {
+      "id": "src_higedan_store_atom",
+      "artist_id": "higedan",
+      "canonical_url": "https://higedan-store.jp/blogs/news.atom",
+      "kind": "store_atom",
+      "publisher": "Official髭男dism Official Store",
+      "access_policy": "public_feed",
+      "ttl_seconds": 900
+    },
+    {
+      "id": "src_higedan_evergreen_news",
+      "artist_id": "higedan",
+      "canonical_url": "https://higedan.com/news/detail/101753",
+      "kind": "official_news",
+      "publisher": "Official髭男dism 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_evergreen_campaign",
+      "artist_id": "higedan",
+      "canonical_url": "https://evergreen.ponycanyon.co.jp/",
+      "kind": "official_campaign",
+      "publisher": "PONY CANYON (에버그린 캠페인)",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_pokemon_mv",
+      "artist_id": "higedan",
+      "canonical_url": "https://www.youtube.com/watch?v=wGbzuPMRGGU",
+      "kind": "partner_video",
+      "publisher": "Pokémon 공식 YouTube (@PokemonCoJp)",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_calendar_news",
+      "artist_id": "higedan",
+      "canonical_url": "https://higedan.com/news/detail/101752",
+      "kind": "official_news",
+      "publisher": "Official髭男dism 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_calendar_product",
+      "artist_id": "higedan",
+      "canonical_url": "https://higedan-store.jp/products/li-ohd-00277",
+      "kind": "store_product",
+      "publisher": "Official髭男dism Official Store",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_fmfuji_media",
+      "artist_id": "higedan",
+      "canonical_url": "https://higedan.com/news/10/?range=future_event_end_time&sort=asc",
+      "kind": "official_media",
+      "publisher": "Official髭男dism MEDIA 편성",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_fmfuji_ttable",
+      "artist_id": "higedan",
+      "canonical_url": "https://www1.fmfuji.jp/ttable.php",
+      "kind": "broadcaster",
+      "publisher": "FM FUJI 공식 편성표",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_asiatour_news",
+      "artist_id": "higedan",
+      "canonical_url": "https://higedan.com/news/detail/101621",
+      "kind": "official_news",
+      "publisher": "Official髭男dism 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_higedan_asiatour_ticket",
+      "artist_id": "higedan",
+      "canonical_url": "https://event.higedan.com/feature/asiatour2026",
+      "kind": "official_tour",
+      "publisher": "Official髭男dism 아시아 투어 특설",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_vaundy_yt_atom",
+      "artist_id": "vaundy",
+      "canonical_url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC1FQWQ3y3-e8l1pCtWhJt5A",
+      "kind": "youtube_atom",
+      "publisher": "YouTube (@Vaundy)",
+      "access_policy": "public_feed",
+      "ttl_seconds": 900
+    },
+    {
+      "id": "src_vaundy_chiba_news",
+      "artist_id": "vaundy",
+      "canonical_url": "https://vaundy.jp/news/detail/11145",
+      "kind": "official_news",
+      "publisher": "Vaundy 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_vaundy_tour2728",
+      "artist_id": "vaundy",
+      "canonical_url": "https://member.vaundy.jp/feature/ARENATOUR_2728",
+      "kind": "official_tour",
+      "publisher": "Vaundy 2027-2028 아레나 투어 특설",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_vaundy_kobe_news",
+      "artist_id": "vaundy",
+      "canonical_url": "https://vaundy.jp/news/detail/11110",
+      "kind": "official_news",
+      "publisher": "Vaundy 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_vaundy_kohaku_news",
+      "artist_id": "vaundy",
+      "canonical_url": "https://vaundy.jp/news/detail/11343",
+      "kind": "official_news",
+      "publisher": "Vaundy 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_vaundy_mtv_schedule",
+      "artist_id": "vaundy",
+      "canonical_url": "https://www.skyperfectv.co.jp/program/search/?channel=CS323&large_genre=%E9%9F%B3%E6%A5%BD&programId=49308",
+      "kind": "broadcaster",
+      "publisher": "SKY PerfecTV! MTV Japan 편성표",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_back_number_yt_atom",
+      "artist_id": "back_number",
+      "canonical_url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCgipy6-EqjT-1BCDndXX1PA",
+      "kind": "youtube_atom",
+      "publisher": "YouTube (@backnumberchannel)",
+      "access_policy": "public_feed",
+      "ttl_seconds": 900
+    },
+    {
+      "id": "src_bn_popup_news",
+      "artist_id": "back_number",
+      "canonical_url": "https://backnumber.info/news/detail/400359",
+      "kind": "official_news",
+      "publisher": "back number 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_popup_um",
+      "artist_id": "back_number",
+      "canonical_url": "https://universal-music-store.jp/backnumber-pop-up2026/",
+      "kind": "official_special",
+      "publisher": "UNIVERSAL MUSIC STORE 특설",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_popup_livepocket",
+      "artist_id": "back_number",
+      "canonical_url": "https://livepocket.jp/t/5i70d",
+      "kind": "ticket_provider",
+      "publisher": "LivePocket (도쿄 팝업 예약)",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_fctour_news",
+      "artist_id": "back_number",
+      "canonical_url": "https://backnumber.info/news/detail/400362",
+      "kind": "official_news",
+      "publisher": "back number 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_fctour_special",
+      "artist_id": "back_number",
+      "canonical_url": "https://backnumber.info/feature/oneroomparty_vol8",
+      "kind": "official_tour",
+      "publisher": "back number one room party vol.8 특설",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_livestream_news",
+      "artist_id": "back_number",
+      "canonical_url": "https://backnumber.info/news/detail/400358",
+      "kind": "official_news",
+      "publisher": "back number 공식 사이트",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_bluray_news",
+      "artist_id": "back_number",
+      "canonical_url": "https://backnumber.info/feature/stadiumtour2026_news",
+      "kind": "official_news",
+      "publisher": "back number 공식 투어 뉴스",
+      "access_policy": "curated_link"
+    },
+    {
+      "id": "src_bn_doraemon_news",
+      "artist_id": "back_number",
+      "canonical_url": "https://backnumber.info/news/detail/400385",
+      "kind": "official_news",
+      "publisher": "back number 공식 사이트",
+      "access_policy": "curated_link"
+    }
+  ],
+  "items": [
+    {
+      "id": "higedan_evergreen_campaign_2026",
+      "artist_id": "higedan",
+      "kind": "campaign",
+      "origin_key": "evergreen-share-campaign-2026",
+      "title": "「エバーグリーン」 공유 캠페인 (포니캐년 공식)",
+      "role": "official",
+      "summary_ko": "신곡 「エバーグリーン」 발매 기념 공유 캠페인. 접수 기간 2026-12-01 00:00 ~ 2026-12-15 23:59 (원문에 시간대 명시가 없어 일본 현지 시각으로 해석).",
+      "published_date_local": "2026-11-24",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "start_at": "2026-12-01T00:00:00+09:00",
+      "end_at": "2026-12-15T23:59:00+09:00",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "assumed_local",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_higedan_evergreen_news", "src_higedan_evergreen_campaign"],
+      "notes": [
+        "레이블 캠페인 공지에 시간대 명시가 없어 일본 현지 시각(Asia/Tokyo)으로 해석했습니다.",
+        "한국 거주자 응모 자격 및 경품 해외 배송 가능 여부는 공식 원문에서 미확인입니다."
+      ]
+    },
+    {
+      "id": "higedan_pokemon_mv_2026",
+      "artist_id": "higedan",
+      "kind": "video",
+      "origin_key": "yt:wGbzuPMRGGU",
+      "title": "「エバーグリーン」 Pokémon 30주년 특별 MV (파트너 채널 업로드)",
+      "role": "partner_upload",
+      "summary_ko": "Pokémon 30주년 특별 MV에 기용된 「エバーグリーン」 파트너 공식 영상(@PokemonCoJp 업로드, 자체 채널 Atom에는 미노출).",
+      "published_date_local": "2026-11-24",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "date",
+      "fact_status": "confirmed",
+      "source_ids": ["src_higedan_evergreen_news", "src_higedan_pokemon_mv"],
+      "notes": [
+        "업로더는 @PokemonCoJp(파트너 채널)입니다. 음원은 2026-12-01 발매되었습니다."
+      ]
+    },
+    {
+      "id": "higedan_calendar_2027_shipping",
+      "artist_id": "higedan",
+      "kind": "store_notice",
+      "origin_key": "calendar-2027-shipping",
+      "title": "2027년 탁상 캘린더 출고 기준 안내 (12/14 이후 주문분 1/6 순차 발송)",
+      "role": "official_store",
+      "summary_ko": "2026-12-14 이후 결제·주문 확인분은 2027-01-06 이후 순차 출고 공지. 실시간 재고 및 한국 도착일은 미확인.",
+      "published_date_local": "2026-11-20",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "date_local": "2026-12-14",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "date",
+      "fact_status": "confirmed",
+      "source_ids": ["src_higedan_calendar_news", "src_higedan_calendar_product"],
+      "notes": [
+        "12/14 이후 결제·주문 확인분은 2027-01-06부터 순차 발송됩니다.",
+        "실시간 품절 여부와 한국 도착 예정일은 공식 원문에서 미확인입니다."
+      ]
+    },
+    {
+      "id": "higedan_fmfuji_20261221",
+      "artist_id": "higedan",
+      "kind": "broadcast",
+      "origin_key": "fmfuji-rojiura-20261221",
+      "title": "FM FUJI 「ロヂウラベース」 (멤버 나라자키 마코토 고정 라디오 · 12/21)",
+      "role": "member_solo",
+      "summary_ko": "히게단 멤버 나라자키 마코토 진행 FM FUJI 라디오 회차 (2026-12-21 21:00~22:00 JST/KST).",
+      "start_at": "2026-12-21T21:00:00+09:00",
+      "end_at": "2026-12-21T22:00:00+09:00",
+      "venue": "FM FUJI",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_higedan_fmfuji_media", "src_higedan_fmfuji_ttable"],
+      "notes": [
+        "밴드 완전체가 아닌 멤버 나라자키 마코토 단독 진행 라디오입니다.",
+        "한국 지역 실시간 청취 가능 여부는 미확인입니다."
+      ]
+    },
+    {
+      "id": "higedan_fmfuji_20261228",
+      "artist_id": "higedan",
+      "kind": "broadcast",
+      "origin_key": "fmfuji-rojiura-20261228",
+      "title": "FM FUJI 「ロヂウラベース」 (멤버 나라자키 마코토 고정 라디오 · 12/28)",
+      "role": "member_solo",
+      "summary_ko": "히게단 멤버 나라자키 마코토 진행 FM FUJI 라디오 회차 (2026-12-28 21:00~22:00 JST/KST).",
+      "start_at": "2026-12-28T21:00:00+09:00",
+      "end_at": "2026-12-28T22:00:00+09:00",
+      "venue": "FM FUJI",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_higedan_fmfuji_media", "src_higedan_fmfuji_ttable"],
+      "notes": [
+        "밴드 멤버 나라자키 마코토 단독 진행 라디오입니다."
+      ]
+    },
+    {
+      "id": "higedan_seoul_20260808",
+      "artist_id": "higedan",
+      "kind": "concert",
+      "origin_key": "asiatour2026-seoul-0808",
+      "title": "ASIA TOUR 2026 서울 KSPO DOME (과거 종료 공연 · 8/8)",
+      "role": "official",
+      "summary_ko": "2026년 8월 8일 서울 KSPO DOME 개최 종료 공연. FC 추첨은 2026-04-06 23:59 마감.",
+      "published_date_local": "2026-03-30",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "date_local": "2026-08-08",
+      "venue": "서울 KSPO DOME",
+      "country": "KR",
+      "tzid": "Asia/Seoul",
+      "timezone_basis": "venue_local",
+      "precision": "date",
+      "fact_status": "confirmed",
+      "source_ids": ["src_higedan_asiatour_news", "src_higedan_asiatour_ticket"],
+      "notes": [
+        "이미 종료된 과거 내한 공연입니다. 2026년 12월 이후 신규 내한 공지는 확인된 공식 출처에서 미확인입니다."
+      ]
+    },
+    {
+      "id": "vaundy_chiba_20271204",
+      "artist_id": "vaundy",
+      "kind": "concert",
+      "origin_key": "arenatour-2728-chiba-20271204",
+      "title": "Vaundy 2027-2028 아레나 투어 치바 추가 공연 (LaLa arena TOKYO-BAY)",
+      "role": "official",
+      "summary_ko": "2027-12-04 치바 LaLa arena TOKYO-BAY 추가 공연 (입장 17:00 / 개연 18:00 JST·KST). Pia 선행 추첨은 2026-11-26 23:59 이미 종료.",
+      "published_date_local": "2026-11-20",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "doors_at": "2027-12-04T17:00:00+09:00",
+      "doors_tzid": "Asia/Tokyo",
+      "doors_precision": "minute",
+      "doors_tz_basis": "venue_local",
+      "start_at": "2027-12-04T18:00:00+09:00",
+      "venue": "치바 LaLa arena TOKYO-BAY",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "venue_local",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_vaundy_chiba_news", "src_vaundy_tour2728"],
+      "notes": [
+        "Pia 선행 추첨(2026-11-26 23:59 마감)은 이미 종료되었으나 2027-12-04 공연 자체는 예정 상태입니다.",
+        "공식 리세일 일정과 실시간 잔여석은 후속 공식 발표 전까지 미확인입니다."
+      ]
+    },
+    {
+      "id": "vaundy_kobe_20270814",
+      "artist_id": "vaundy",
+      "kind": "concert",
+      "origin_key": "arenatour-2728-kobe-20270814",
+      "title": "Vaundy 2027-2028 아레나 투어 고베 공연 (8/14)",
+      "role": "official",
+      "summary_ko": "2027-08-14 고베 예정 공연 (개연 18:00 JST·KST).",
+      "start_at": "2027-08-14T18:00:00+09:00",
+      "venue": "고베 (상세 원문 참조)",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "venue_local",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_vaundy_kobe_news", "src_vaundy_tour2728"],
+      "notes": [
+        "기존 아레나 투어 일정이며 추가 예매·리세일 여부는 공식 특설 페이지를 확인하세요."
+      ]
+    },
+    {
+      "id": "vaundy_mtv_best_20261216",
+      "artist_id": "vaundy",
+      "kind": "broadcast",
+      "origin_key": "mtv-best-vaundy-20261216",
+      "title": "MTV Japan 「BEST ARTIST COLLECTION: Vaundy」 단독 특집 (12/16)",
+      "role": "official_feature",
+      "summary_ko": "MTV Japan Vaundy 단독 특집 편성 (2026-12-16 22:00~23:00 JST/KST). 생방송 직접 출연이 아닌 뮤직비디오·특집 편성.",
+      "start_at": "2026-12-16T22:00:00+09:00",
+      "end_at": "2026-12-16T23:00:00+09:00",
+      "venue": "MTV Japan (CS323)",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_vaundy_mtv_schedule"],
+      "notes": [
+        "여러 아티스트 합동 편성과 구분되는 Vaundy 단독 특집입니다. 생출연 및 한국 시청 가능 여부는 미확인입니다."
+      ]
+    },
+    {
+      "id": "vaundy_mtv_karaoke_20261215",
+      "artist_id": "vaundy",
+      "kind": "broadcast",
+      "origin_key": "mtv-karaoke-20261215",
+      "title": "MTV Japan 연말 노래방 특집 재방송 (Vaundy 곡 편성 포함 · 12/15)",
+      "role": "song_featured",
+      "summary_ko": "여러 아티스트 곡이 함께 편성되는 MTV Japan 연말 노래방 특집 재방송 (2026-12-15 06:00~08:00 JST/KST). 아티스트 직접 출연 아님.",
+      "start_at": "2026-12-15T06:00:00+09:00",
+      "end_at": "2026-12-15T08:00:00+09:00",
+      "venue": "MTV Japan (CS323)",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_vaundy_mtv_schedule"],
+      "notes": [
+        "단독 특집이 아니라 여러 아티스트 곡이 포함된 합동 편성입니다."
+      ]
+    },
+    {
+      "id": "vaundy_kohaku_20261231",
+      "artist_id": "vaundy",
+      "kind": "broadcast",
+      "origin_key": "nhk-kohaku-77-20261231",
+      "title": "제77회 NHK 홍백가합전 출연 (전체 방송 12/31 19:20~23:45)",
+      "role": "official",
+      "summary_ko": "제77회 NHK 홍백가합전 출연 확정. 전체 방송 편성 19:20~23:45이며 Vaundy 개별 무대 시각은 미확인.",
+      "published_date_local": "2026-11-13",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "start_at": "2026-12-31T19:20:00+09:00",
+      "end_at": "2026-12-31T23:45:00+09:00",
+      "venue": "NHK",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_vaundy_kohaku_news"],
+      "notes": [
+        "표시 시각은 홍백가합전 전체 방송 시간이며, Vaundy 개별 출연 순번·시각은 미확인입니다."
+      ]
+    },
+    {
+      "id": "bn_tokyo_popup_20261216",
+      "artist_id": "back_number",
+      "kind": "popup",
+      "origin_key": "tokyo-harajuku-popup-20261216",
+      "title": "back number 도쿄 하라주쿠 팝업 스토어 (12/16~12/30)",
+      "role": "official",
+      "summary_ko": "도쿄 하라주쿠 팝업 2026-12-16~12-30 (11:00~20:00, 최종 입장 19:30). 12/16~20 전 시간대 예약 대상, 일반 선착은 정원 마감형.",
+      "published_date_local": "2026-11-18",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "start_at": "2026-12-16T11:00:00+09:00",
+      "end_at": "2026-12-30T20:00:00+09:00",
+      "venue": "도쿄 하라주쿠 팝업 스토어",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "venue_local",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_bn_popup_news", "src_bn_popup_um", "src_bn_popup_livepocket"],
+      "notes": [
+        "도쿄 12/16~20은 전 시간대 사전 예약 대상입니다.",
+        "일반 선착 예약은 정원 마감형(until_capacity)이며 실시간 잔여 슬롯은 미확인입니다."
+      ]
+    },
+    {
+      "id": "bn_oneroom_party_vol8_tokyo",
+      "artist_id": "back_number",
+      "kind": "concert",
+      "origin_key": "oneroom-party-vol8-tokyo-20270902",
+      "title": "one room party vol.8 도쿄 Toyosu PIT (2027 FC 전용 투어)",
+      "role": "fc_only",
+      "summary_ko": "2027-09-02·03 도쿄 Toyosu PIT 팬클럽(gold key) 전용 투어. 일반 판매 없음, FC 추첨은 2026-12-04 18:59 이미 종료.",
+      "published_date_local": "2026-11-20",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "date_local": "2027-09-02",
+      "venue": "도쿄 Toyosu PIT",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "venue_local",
+      "precision": "date",
+      "fact_status": "confirmed",
+      "source_ids": ["src_bn_fctour_news", "src_bn_fctour_special"],
+      "notes": [
+        "공식 안내에 일반 판매는 없다고 명시되어 있습니다(one room gold key 회원 및 동행자 동일 자격 필수).",
+        "FC 추첨 접수는 2026-12-04 18:59 종료되었습니다."
+      ]
+    },
+    {
+      "id": "bn_oneroom_tv_20261223",
+      "artist_id": "back_number",
+      "kind": "broadcast",
+      "origin_key": "oneroom-tv-live-20261223",
+      "title": "one room TV 회원 생방송 (12/23 20:00)",
+      "role": "fc_only",
+      "summary_ko": "back number 공식 팬클럽 one room TV 회원 생방송 (2026-12-23 20:00 JST/KST). 사전 요청 모집은 11/23 23:59 종료.",
+      "published_date_local": "2026-11-13",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "start_at": "2026-12-23T20:00:00+09:00",
+      "venue": "one room TV (회원 전용 온라인)",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "minute",
+      "fact_status": "confirmed",
+      "source_ids": ["src_bn_livestream_news"],
+      "notes": [
+        "시청 자격(one room 회원 조건)은 공식 원문에서 확인하세요. 사전 요청 모집은 2026-11-23 23:59 종료되었습니다."
+      ]
+    },
+    {
+      "id": "bn_nissan_bluray_20261223",
+      "artist_id": "back_number",
+      "kind": "release",
+      "origin_key": "stadiumtour2026-nissan-bd-20261223",
+      "title": "닛산 스타디움 공연 Blu-ray / DVD 발매 (12/23)",
+      "role": "official",
+      "summary_ko": "2026-06-14 닛산 스타디움 공연 실황 Blu-ray/DVD 2026-12-23 발매.",
+      "published_date_local": "2026-10-07",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "date_local": "2026-12-23",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "date",
+      "fact_status": "confirmed",
+      "source_ids": ["src_bn_bluray_news"],
+      "notes": [
+        "공연 실황 영상물 발매일이며, 같은 날 진행되는 one room TV 생방송과는 별개 일정입니다."
+      ]
+    },
+    {
+      "id": "bn_doraemon_theme_2027",
+      "artist_id": "back_number",
+      "kind": "notice",
+      "origin_key": "doraemon-2027-theme-song",
+      "title": "극장판 도라에몽 2027 주제가 「ハートの奥まで探してよ」 발표",
+      "role": "tie_in",
+      "summary_ko": "신곡 「ハートの奥まで探してよ」 극장판 도라에몽(일본 2027-03-05 개봉) 주제가 결정. 음원 발매일·한국 개봉일은 미확인.",
+      "published_date_local": "2026-12-05",
+      "published_tzid": "Asia/Tokyo",
+      "published_precision": "date",
+      "published_tz_basis": "explicit",
+      "date_local": "2027-03-05",
+      "country": "JP",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "precision": "date",
+      "fact_status": "confirmed",
+      "source_ids": ["src_bn_doraemon_news"],
+      "notes": [
+        "일본 영화 개봉일은 2027-03-05이며 음원 정식 발매일과 한국 개봉일은 공식 원문에서 미확인입니다."
+      ]
+    }
+  ],
+  "ticket_windows": [
+    {
+      "id": "win_higedan_evergreen_campaign",
+      "item_ids": ["higedan_evergreen_campaign_2026"],
+      "provider": "PONY CANYON",
+      "market": "JP (해외 자격 미확인)",
+      "kind": "campaign",
+      "eligibility": "공식 캠페인 페이지 조건 참조 (한국 거주자 자격·배송 미확인)",
+      "open_at": "2026-12-01T00:00:00+09:00",
+      "open_precision": "minute",
+      "close_display_at": "2026-12-15T23:59:00+09:00",
+      "close_exclusive_at": "2026-12-16T00:00:00+09:00",
+      "close_precision": "minute",
+      "end_rule": "fixed",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "assumed_local",
+      "source_id": "src_higedan_evergreen_campaign"
+    },
+    {
+      "id": "win_higedan_seoul_fc_2026",
+      "item_ids": ["higedan_seoul_20260808"],
+      "provider": "Official髭男dism FC",
+      "market": "KR (서울 KSPO DOME)",
+      "kind": "fc_lottery",
+      "eligibility": "공식 팬클럽 연·월 회원",
+      "open_at": "2026-03-31T12:00:00+09:00",
+      "open_precision": "minute",
+      "close_display_at": "2026-04-06T23:59:00+09:00",
+      "close_exclusive_at": "2026-04-07T00:00:00+09:00",
+      "close_precision": "minute",
+      "end_rule": "fixed",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "source_id": "src_higedan_asiatour_ticket"
+    },
+    {
+      "id": "win_vaundy_chiba_pia_2026",
+      "item_ids": ["vaundy_chiba_20271204"],
+      "provider": "Ticket Pia (선행 추첨)",
+      "market": "JP",
+      "kind": "fc_lottery",
+      "eligibility": "치바 추가 공연 Pia 선행 추첨 (이미 접수 종료)",
+      "open_at": "2026-11-20T12:00:00+09:00",
+      "open_precision": "minute",
+      "close_display_at": "2026-11-26T23:59:00+09:00",
+      "close_exclusive_at": "2026-11-27T00:00:00+09:00",
+      "close_precision": "minute",
+      "result_at": "2026-12-03T18:00:00+09:00",
+      "result_precision": "minute",
+      "end_rule": "fixed",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "reported_status": "closed",
+      "source_id": "src_vaundy_chiba_news"
+    },
+    {
+      "id": "win_bn_popup_fc_2026",
+      "item_ids": ["bn_tokyo_popup_20261216"],
+      "provider": "LivePocket (FC 선착)",
+      "market": "JP (도쿄)",
+      "kind": "fc_lottery",
+      "eligibility": "one room 팬클럽 회원 (12/03 23:59 종료)",
+      "close_display_at": "2026-12-03T23:59:00+09:00",
+      "close_exclusive_at": "2026-12-04T00:00:00+09:00",
+      "close_precision": "minute",
+      "end_rule": "fixed",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "source_id": "src_bn_popup_news"
+    },
+    {
+      "id": "win_bn_popup_general_2026",
+      "item_ids": ["bn_tokyo_popup_20261216"],
+      "provider": "LivePocket (일반 선착)",
+      "market": "JP (도쿄 하라주쿠)",
+      "kind": "general",
+      "eligibility": "도쿄 12/16~20 전 시간대 사전 예약 대상 · 정원 마감형 (실시간 잔여 슬롯 미확인)",
+      "open_at": "2026-12-06T18:00:00+09:00",
+      "open_precision": "minute",
+      "end_rule": "until_capacity",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "source_id": "src_bn_popup_livepocket"
+    },
+    {
+      "id": "win_bn_fctour_vol8_2026",
+      "item_ids": ["bn_oneroom_party_vol8_tokyo"],
+      "provider": "one room (FC 전용 추첨)",
+      "market": "JP",
+      "kind": "fc_lottery",
+      "eligibility": "one room gold key 유효 회원 및 동행자 동일 자격 필수 (일반 판매 없음)",
+      "open_at": "2026-11-24T18:00:00+09:00",
+      "open_precision": "minute",
+      "close_display_at": "2026-12-04T18:59:00+09:00",
+      "close_exclusive_at": "2026-12-04T19:00:00+09:00",
+      "close_precision": "minute",
+      "end_rule": "fixed",
+      "tzid": "Asia/Tokyo",
+      "timezone_basis": "explicit",
+      "source_id": "src_bn_fctour_news"
+    }
+  ]
+}

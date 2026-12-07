@@ -18,7 +18,7 @@ venv/
 *.sqlite3-wal
 *.sqlite3-shm
 *.db
-data/
+/data/
 
 # OS & Editors
 .DS_Store
