@@ -127,9 +127,12 @@ def create_app(
     enable_dns_rebinding_protection: bool | None = None,
 ) -> Starlette:
     resolved_db = db_path or os.environ.get("DB_PATH", "data/oshi.sqlite3")
+    hf_host = os.environ.get("SPACE_HOST", "").strip()
+    default_base = f"https://{hf_host}" if hf_host else "https://oshinote.local"
     resolved_base = (
         public_base_url
-        or os.environ.get("PUBLIC_BASE_URL", "https://oshinote.local")
+        or os.environ.get("PUBLIC_BASE_URL", "").strip()
+        or default_base
     ).rstrip("/")
     resolved_secret = scope_secret or os.environ.get("SCOPE_SECRET", "oshinote-dev-scope-secret")
     resolved_key = (
