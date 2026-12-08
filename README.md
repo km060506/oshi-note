@@ -1,23 +1,13 @@
----
-title: Oshi Note MCP
-emoji: 🎵
-colorFrom: indigo
-colorTo: purple
-sdk: docker
-app_port: 8000
-pinned: false
----
+# Stand By You (스탠바이유)
 
-# 오시노트 (Oshi Note)
-
-**2026 비 마이 에이전트(Be My Agent)** 출품용 J-POP 공식 공지·회차·마감·변경 브리핑·`.ics` 캘린더 MCP 서버입니다.
+**2026 비 마이 에이전트(Be My Agent)** 출품작 — *Be My Agent에 답하는 J-POP 공식 공지·회차·마감·변경 브리핑 및 캘린더 검증 MCP 서버 & AI 에이전트*
 
 ## 핵심 기능
 - 한국어 별명·오타·일문·영문 → 공식 아티스트 ID 정규화 (`resolve_artist`)
 - 심층 3팀(`Official髭男dism`, `Vaundy`, `back number`) + 임의 J-POP 아티스트 범용 조회 (`get_artist_brief`)
 - 회차별 입장·개연·신청 창·자격·마감 원문 대조 (`get_event_details`)
 - 앱 세션별 읽음 판본 영속 저장 및 변경 diff (`mark_items_seen`)
-- 확정 미래 회차 시작 / 고정 접수 마감 전용 RFC 5545 HTTPS `.ics` 링크 발급 (`export_calendar_ics`)
+- 확정 미래 회차 시작 / 고정 접수 마감 전용 RFC 5545 캘린더 검증·발급 (`export_calendar_ics`)
 
 ## 주요 엔드포인트
 - `POST /mcp` — Streamable HTTP MCP 서버 (`2025-03-26` / `2025-06-18` / `2025-11-25`)
