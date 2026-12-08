@@ -7,7 +7,7 @@ DEMO_HTML = """<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OSHI NOTE · 오시노트 — J-POP Editorial Schedule Archive</title>
+<title>STAND BY YOU · 스탠바이유 — J-POP Editorial Schedule Archive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Noto+Serif+KR:wght@400;500;600&display=swap" />
@@ -796,7 +796,7 @@ DEMO_HTML = """<!doctype html>
 <!-- ==================== VIEW 1: 3-COLUMN SPLIT HERO ==================== -->
 <section class="landing-view" id="landing-view">
   <header class="landing-nav">
-    <span class="wordmark" onclick="goLanding()">OSHI NOTE</span>
+    <span class="wordmark" onclick="goLanding()">STAND BY YOU</span>
     <span class="landing-issue">TOKYO — SEOUL · J-POP OFFICIAL SCHEDULE ARCHIVE</span>
     <div class="landing-links">
       <button class="ghost-link" onclick="openDigest()">3팀 통합 브리핑</button>
@@ -814,7 +814,7 @@ DEMO_HTML = """<!doctype html>
   <header class="archive-nav">
     <div class="archive-nav-inner">
       <div class="nav-group">
-        <button class="nav-brand" onclick="goLanding()">← OSHI NOTE</button>
+        <button class="nav-brand" onclick="goLanding()">← STAND BY YOU</button>
         <span class="divider-dot">|</span>
         <button class="nav-btn" data-nav="vaundy" onclick="enterArtist('vaundy')">01 Vaundy</button>
         <button class="nav-btn" data-nav="back_number" onclick="enterArtist('back_number')">02 back number</button>
@@ -1068,7 +1068,7 @@ function renderMastheadForDigest(digest) {
   const counts = (digest.artists || []).map(a => `${a.official_name} (${a.count})`).join(" · ");
   document.getElementById("masthead").innerHTML = `
     <div>
-      <div class="eyebrow">MY OSHI ISSUE · COMBINED DIGEST</div>
+      <div class="eyebrow">STAND BY YOU · COMBINED DIGEST</div>
       <h1>3팀 통합 브리핑</h1>
       <p class="masthead-sub">
         Vaundy · back number · Official髭男dism의 마감 임박, 진행 중 팝업·캠페인, 예정 공연과 최신 공식 영상을 한 호의 매거진처럼 모아봅니다.

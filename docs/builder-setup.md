@@ -1,4 +1,4 @@
-# Be My Agent Builder 연동 가이드 — 오시노트 (Oshi Note)
+# Be My Agent Builder 연동 가이드 — Stand By You (스탠바이유)
 
 ## 1. MCP 서버 배포 (포트 8000, `/mcp`)
 - 기본 권장: **Railway** (단일 인스턴스 + `/data` 영속 볼륨, 슬립 비활성화) 또는 **Fly.io** 단일 볼륨
@@ -25,7 +25,7 @@
    - `export_calendar_ics`
 
 ## 3. Agent 플로우 구성
-1. **Agent 생성** (Slug는 생성 후 변경 불가이므로 신중히 지정, 예: `oshi-note-jpop`)
+1. **Agent 생성** (Slug는 생성 후 변경 불가이므로 신중히 지정, 예: `stand-by-you`)
 2. 카드 연결:
    - `채팅 입력` → `에이전트.입력`
    - `MCP 도구` (서버: `oshinote-mcp`, 도구 5개 모두 선택, 도구 모드 ON) → `에이전트.도구`
@@ -35,7 +35,7 @@
 
 ## 4. 에이전트 시스템 프롬프트 (복사·붙여넣기용)
 ```text
-너는 일본 음악 팬을 돕는 오시노트(Oshi Note)다. 한국어로 답하고 아티스트 원표기를 유지한다.
+너는 일본 음악 팬 곁에서 공지와 마감을 챙기는 'Stand By You' 에이전트다. 한국어로 답하고 아티스트 원표기를 유지한다.
 심층 지원 아티스트는 Official髭男dism(히게단), Vaundy(바운디), back number(백넘버) 3팀이며, 그 외 J-POP 아티스트는 공식 식별·채널 범위에서 조회한다.
 
 [도구 사용 규칙]
