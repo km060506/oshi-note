@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from oshinote.timeline import compute_event_status, compute_window_status, is_calendar_ready
+
 STATIC_DIR = Path(__file__).parent / "static"
 ARTIST_STATIC_DIR = STATIC_DIR / "artists"
 
@@ -39,10 +41,18 @@ ARTIST_EDITORIAL_PROFILE: dict[str, dict[str, Any]] = {
     },
 }
 
-# Verified Japanese original excerpt <-> Korean structured fact comparison (Feature 3)
-# & Korean fan live-attendance / travel check metadata (Feature 4)
+# Verified Japanese excerpts, venue guidance, and official prices.
+# Official prices were checked on 2026-12-10 KST.
 ITEM_EDITORIAL_ENRICHMENT: dict[str, dict[str, Any]] = {
     "vaundy_chiba_20271204": {
+        "pricing": [
+            {
+                "label": "전석 공통 (지정석 · 스테이지 사이드백석 · 스탠딩)",
+                "amount_jpy": 9900,
+                "tax_included": True,
+                "source_url": "https://member.vaundy.jp/feature/ARENATOUR_2728",
+            },
+        ],
         "jp_kr_pairs": [
             {
                 "label": "공연 일시",
@@ -68,6 +78,14 @@ ITEM_EDITORIAL_ENRICHMENT: dict[str, dict[str, Any]] = {
         },
     },
     "vaundy_kobe_20270814": {
+        "pricing": [
+            {
+                "label": "전석 공통 (지정석 · 스테이지 사이드백석 · 스탠딩)",
+                "amount_jpy": 9900,
+                "tax_included": True,
+                "source_url": "https://vaundy.jp/news/detail/11110",
+            },
+        ],
         "jp_kr_pairs": [
             {
                 "label": "공연 개연",
@@ -148,6 +166,14 @@ ITEM_EDITORIAL_ENRICHMENT: dict[str, dict[str, Any]] = {
         },
     },
     "higedan_calendar_2027_shipping": {
+        "pricing": [
+            {
+                "label": "2027년 탁상 캘린더",
+                "amount_jpy": 1500,
+                "tax_included": True,
+                "source_url": "https://higedan-store.jp/products/li-ohd-00277",
+            },
+        ],
         "jp_kr_pairs": [
             {
                 "label": "출고 기준일",
@@ -198,6 +224,14 @@ ITEM_EDITORIAL_ENRICHMENT: dict[str, dict[str, Any]] = {
         },
     },
     "bn_oneroom_party_vol8_tokyo": {
+        "pricing": [
+            {
+                "label": "one room gold key 회원 티켓 (입장 시 음료비 별도)",
+                "amount_jpy": 9900,
+                "tax_included": True,
+                "source_url": "https://backnumber.info/news/detail/400362",
+            },
+        ],
         "jp_kr_pairs": [
             {
                 "label": "팬클럽 전용 제한",
@@ -216,6 +250,34 @@ ITEM_EDITORIAL_ENRICHMENT: dict[str, dict[str, Any]] = {
             "venue_query": "Toyosu PIT Tokyo Japan",
             "entry_tip": "일반 예매를 기다려도 열리지 않는 FC 전용 투어입니다. 팝업 일반 선착과 혼동하지 마세요.",
         },
+    },
+    "bn_nissan_bluray_20261223": {
+        "pricing": [
+            {
+                "label": "FC 한정판 Blu-ray (2BD+포토북+굿즈)",
+                "amount_jpy": 15400,
+                "tax_included": True,
+                "source_url": "https://backnumber.info/feature/stadiumtour2026_news",
+            },
+            {
+                "label": "FC 한정판 DVD (2DVD+포토북+굿즈)",
+                "amount_jpy": 14300,
+                "tax_included": True,
+                "source_url": "https://backnumber.info/feature/stadiumtour2026_news",
+            },
+            {
+                "label": "통상판 Blu-ray (2BD)",
+                "amount_jpy": 7700,
+                "tax_included": True,
+                "source_url": "https://backnumber.info/feature/stadiumtour2026_news",
+            },
+            {
+                "label": "통상판 DVD (2DVD)",
+                "amount_jpy": 6600,
+                "tax_included": True,
+                "source_url": "https://backnumber.info/feature/stadiumtour2026_news",
+            },
+        ],
     },
     "bn_oneroom_tv_20261223": {
         "jp_kr_pairs": [
@@ -338,7 +400,7 @@ def build_item_visual(item_id: str, card: dict[str, Any] | None) -> dict[str, An
 def get_item_enrichment(item_id: str, card: dict[str, Any] | None = None) -> dict[str, Any]:
     visual = build_item_visual(item_id, card)
     raw = ITEM_EDITORIAL_ENRICHMENT.get(item_id)
-    if raw:
+    if raw and raw.get("travel_check"):
         tc = dict(raw["travel_check"])
         vq = tc.get("venue_query")
         tc["maps_url"] = (
@@ -367,6 +429,88 @@ def get_item_enrichment(item_id: str, card: dict[str, Any] | None = None) -> dic
         },
         "visual": visual,
     }
+
+
+ACTION_TIERS = ("urgent", "active", "upcoming", "media", "closed")
+
+PARTICIPATION_LABELS = {
+    "green": ("🟢", "공식 공개·일정 확인"),
+    "yellow": ("🟡", "참여 조건 확인 필요"),
+    "red": ("🔴", "종료·참여 제한"),
+}
+
+
+def participation_signal(item: dict[str, Any], as_of: int) -> dict[str, str]:
+    status = compute_event_status(item, as_of)
+    windows = item.get("windows", [])
+    states = {compute_window_status(window, as_of)[0] for window in windows}
+    kind = item["kind"]
+    if status in ("ended", "cancelled"):
+        level, reason = "red", "공식 일정이 종료되었거나 취소되었습니다."
+    elif item.get("fact_status") != "confirmed":
+        level, reason = "yellow", "공식 일정 또는 출처 확인이 필요합니다."
+    elif item.get("role") == "fc_only" and not any(
+        window["kind"] == "general" for window in windows
+    ):
+        level, reason = "red", "팬클럽 회원 전용입니다. 일반 참여 창은 확인되지 않습니다."
+    elif states and states <= {"closed", "sold_out", "cancelled"}:
+        level, reason = "red", "확인된 접수 창이 모두 마감·매진·취소됐습니다. 후속 공지는 공식 원문을 확인하세요."
+    elif states & {"in_window", "capacity_unknown", "not_started", "unverified"}:
+        level, reason = "yellow", "공식 판매처에서 해외 참여 자격과 실시간 접수 가능 여부를 확인하세요."
+    elif kind in ("video", "store_notice", "release"):
+        level, reason = "green", "공식 공개 콘텐츠 또는 안내입니다. 구매·배송 조건은 원문에서 확인하세요."
+    elif kind == "concert" and is_calendar_ready(item, as_of, event_only=True):
+        level, reason = "green", "공식 개연 시각을 캘린더에 저장할 수 있습니다. 예매와 해외 참여 조건은 별도 확인이 필요합니다."
+    else:
+        level, reason = "yellow", "해외 참여·시청 조건 또는 방문 가능 시간을 공식 원문에서 확인하세요."
+    emoji, label = PARTICIPATION_LABELS[level]
+    return {"level": level, "emoji": emoji, "label_ko": label, "reason_ko": reason}
+
+
+def get_verified_item_editorial(item_id: str) -> dict[str, Any]:
+    raw = ITEM_EDITORIAL_ENRICHMENT.get(item_id, {})
+    travel = raw.get("travel_check")
+    if travel is not None:
+        venue = travel.get("venue_query")
+        travel = {
+            **travel,
+            "google_maps_url": (
+                f"https://www.google.com/maps/search/?api=1&query={quote(venue)}" if venue else None
+            ),
+        }
+    return {
+        "jp_kr_pairs": raw.get("jp_kr_pairs", []),
+        "travel_check": travel,
+        "pricing": raw.get("pricing"),
+    }
+
+
+def next_action_ko(entry: dict[str, Any]) -> str | None:
+    card = entry["card"]
+    if card["fact_status"] == "cancelled":
+        return "취소 공지에서 후속 안내를 확인하세요."
+    if card["fact_status"] != "confirmed":
+        return None
+    if entry.get("read_state") == "changed":
+        return "변경된 공식 안내를 다시 확인하세요."
+
+    windows = entry.get("windows", [])
+    for status, stamp, message in (
+        ("in_window", "closes", "{date} 마감 전 공식 원문에서 신청 조건을 확인하세요."),
+        ("not_started", "opens", "{date} 접수 시작과 신청 조건을 확인하세요."),
+    ):
+        dates = [w[stamp]["display_kst"] for w in windows if w["status"] == status and w[stamp]["display_kst"]]
+        if dates:
+            return message.format(date=min(dates))
+    if any(w["status"] == "capacity_unknown" for w in windows):
+        return "공식 판매처에서 신청 가능 여부와 잔여 수량을 확인하세요."
+    if card["event_status"] == "scheduled":
+        if any(w["status"] == "closed" for w in windows):
+            return "확인된 신청은 마감됐습니다. 공식 원문에서 예정된 일정과 후속 안내를 확인하세요."
+        return "예정된 일정의 날짜와 이용 조건을 공식 원문에서 확인하세요."
+    if card["kind"] == "video":
+        return "공식 영상 링크에서 시청하세요."
+    return "공식 원문에서 최신 안내를 확인하세요."
 
 
 def classify_action_tier(entry: dict[str, Any], as_of_epoch: int) -> str:

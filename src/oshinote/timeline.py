@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -144,6 +144,44 @@ def compute_event_status(item: dict[str, Any], as_of: int) -> str:
             return "unknown"
 
     return "unknown"
+
+
+def compute_d_day(item: dict[str, Any], as_of: int) -> str:
+    status = compute_event_status(item, as_of)
+    if status == "ended":
+        return "종료됨"
+    if status == "cancelled":
+        return "취소됨"
+    tz = _safe_zone(item.get("tzid"))
+    start = item.get("start_at")
+    raw_date = item.get("date_local")
+    if start is None and not raw_date:
+        return "일정 미확인"
+    try:
+        day = datetime.fromtimestamp(start, tz).date() if start is not None else date.fromisoformat(raw_date)
+    except ValueError:
+        return "일정 미확인"
+    remaining = (day - datetime.fromtimestamp(as_of, tz).date()).days
+    if remaining > 0:
+        return f"D-{remaining}"
+    if remaining == 0:
+        return "D-Day"
+    return f"D+{-remaining}"
+
+
+def is_calendar_ready(item: dict[str, Any], as_of: int, *, event_only: bool = False) -> bool:
+    targets = [("event_start", None)]
+    if not event_only:
+        targets.extend(("window_close", window) for window in item.get("windows", []))
+    for target, window in targets:
+        try:
+            validate_calendar_target(
+                item=item, window=window, requested_revision=item["revision"], target=target, as_of=as_of,
+            )
+        except CalendarValidationError:
+            continue
+        return True
+    return False
 
 
 def compute_window_status(win: dict[str, Any], as_of: int) -> tuple[str, str]:
@@ -450,67 +488,53 @@ def validate_calendar_target(
             "verified_on": item.get("verified_on"),
         }
 
-    # target == "window_close"
     if window is None:
         raise CalendarValidationError(
-            "NOT_FOUND",
-            "지정한 신청 창(window_id)이 해당 항목에 연결되어 있지 않습니다.",
+            "NOT_FOUND", "지정한 신청 창(window_id)이 해당 항목에 연결되어 있지 않습니다.",
         )
 
     w_status, _ = compute_window_status(window, as_of)
     if item.get("fact_status") == "cancelled" or w_status == "cancelled":
+        raise CalendarValidationError("TARGET_CANCELLED", "취소된 신청 창의 일정은 발급할 수 없습니다.")
+
+    # A lottery result can still be pending after applications have closed.
+    if w_status == "sold_out" or (w_status == "closed" and target != "result_announce"):
         raise CalendarValidationError(
-            "TARGET_CANCELLED",
-            "취소된 신청 창은 마감 캘린더를 발급할 수 없습니다.",
+            "TARGET_CLOSED", "이미 종료되었거나 매진된 신청 창의 일정은 발급할 수 없습니다.",
         )
-    if w_status in ("closed", "sold_out"):
-        raise CalendarValidationError(
-            "TARGET_CLOSED",
-            "이미 종료되었거나 매진된 신청 창은 마감 캘린더를 발급할 수 없습니다.",
-        )
-    if item.get("fact_status") in ("unverified", "conflict"):
-        raise CalendarValidationError(
-            "TARGET_UNCONFIRMED",
-            "원문이 미확인되었거나 충돌 상태인 신청 창은 마감 캘린더를 발급할 수 없습니다.",
-        )
-    if window.get("end_rule") != "fixed":
-        raise CalendarValidationError(
-            "TARGET_UNCONFIRMED",
-            "정원 마감형 또는 종료 시각 미확정 창은 고정 마감 캘린더를 발급할 수 없습니다.",
-        )
+
+    timestamp_key, precision_key, label = {
+        "window_close": ("close_display_at", "close_precision", "마감"),
+        "window_open": ("open_at", "open_precision", "접수 시작"),
+        "result_announce": ("result_at", "result_precision", "당첨 발표"),
+    }[target]
+    starts_at = window.get(timestamp_key)
     if (
-        window.get("close_precision") not in ("minute", "second")
-        or window.get("close_display_at") is None
-        or window.get("close_exclusive_at") is None
+        item.get("fact_status") in ("unverified", "conflict")
+        or window.get("reported_status") == "unverified"
+        or starts_at is None
+        or window.get(precision_key) not in ("minute", "second")
+        or window.get("timezone_basis") not in ("explicit", "venue_local")
+        or (
+            target == "window_close"
+            and (window.get("end_rule") != "fixed" or window.get("close_exclusive_at") is None)
+        )
     ):
         raise CalendarValidationError(
-            "TARGET_UNCONFIRMED",
-            "마감 시각(시·분)이 공식 원문에서 확인되지 않아 캘린더 발급을 보류합니다.",
+            "TARGET_UNCONFIRMED", f"{label} 시각과 시간대가 공식 원문에서 확인된 경우에만 발급할 수 있습니다.",
         )
-    if window.get("timezone_basis") not in ("explicit", "venue_local"):
+    if as_of >= starts_at:
         raise CalendarValidationError(
-            "TARGET_UNCONFIRMED",
-            "마감 시간대가 원문에 명시되지 않은 추정 시간대이므로 캘린더 발급을 보류합니다.",
+            "TARGET_REACHED", f"이미 {label} 시각에 도달하여 캘린더 일정을 발급할 수 없습니다.",
         )
-    close_display_utc = int(window["close_display_at"])
-    close_excl_utc = int(window["close_exclusive_at"])
-    if as_of >= close_excl_utc:
-        raise CalendarValidationError(
-            "TARGET_CLOSED",
-            "이미 마감된 신청 창입니다.",
-        )
-    if as_of >= close_display_utc:
-        raise CalendarValidationError(
-            "TARGET_REACHED",
-            "마감 마지막 분이 이미 시작되어 캘린더 발급이 불가합니다.",
-        )
+
     src_url = window.get("source_url")
     urls = [src_url] if src_url else list(item.get("source_urls", []))
     return {
-        "starts_at_utc": close_display_utc,
+        "starts_at_utc": starts_at,
         "ends_at_utc": None,
         "tzid": window.get("tzid") or item.get("tzid") or "Asia/Tokyo",
-        "summary": f"[마감] {window['provider']} ({window['kind']})",
+        "summary": f"[{label}] {window['provider']} ({window['kind']})",
         "venue": window.get("market"),
         "source_urls": urls,
         "verified_on": item.get("verified_on"),

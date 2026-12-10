@@ -2,30 +2,39 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
 import time
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 import jsonschema
 
 from oshinote.calendar import issue_calendar_url
-from oshinote.ingest import Ingestor
+from oshinote.editorial import (
+    ACTION_TIERS, classify_action_tier, get_verified_item_editorial, next_action_ko, participation_signal,
+)
+from oshinote.ingest import FX_PROVIDER, FX_URL, FX_WARNING, Ingestor, validate_artist_lookup_query
+from oshinote.notice import parse_notice
 from oshinote.store import Store, StoreError, compute_facts_snapshot, normalize_text
 from oshinote.timeline import (
     CalendarValidationError,
     classify_query_context,
     compute_diff,
+    compute_d_day,
     compute_event_status,
     compute_item_sort_key,
     compute_period_bounds,
     compute_window_status,
     item_in_range,
+    is_calendar_ready,
     make_stamp,
     strip_music_hints,
     utc_iso,
 )
+from oshinote.trip import HUBS, ITEM_HUBS, MAP_SEARCH_TERMS, trip_checklist, trip_locations, trip_timeline
 
 # ----------------------------------------------------------------------
 # Exact MCP Tool Contract v1 (from docs/design/architecture-and-mcp-spec.md)
@@ -187,22 +196,86 @@ ENTRY_SCHEMA = _obj(
         "windows": _arr(WINDOW_SCHEMA, 3),
     }
 )
-TARGET_SCHEMA = _enum("event_start", "window_close")
+TARGET_SCHEMA = _enum("event_start", "window_close", "window_open", "result_announce")
 PAIR_SCHEMA = _obj({"item_id": ID_SCHEMA, "revision": REV_SCHEMA})
+AMOUNT_SCHEMA = {"type": "number", "exclusiveMinimum": 0, "maximum": 10_000_000}
+FX_FIELDS = {
+    "rate_per_100_jpy": _nullable({"type": "number"}),
+    "rate_date": _nullable(DATE_SCHEMA),
+    "fx_provider": {"const": FX_PROVIDER},
+    "fx_status": _enum("live", "cached", "unavailable"),
+}
+ESTIMATE_FIELDS = {**FX_FIELDS, "estimated_krw": _nullable({"type": "integer", "minimum": 0})}
+PRICE_SCHEMA = _obj({
+    "label": _string(80),
+    "amount_jpy": AMOUNT_SCHEMA,
+    "tax_included": _nullable({"type": "boolean"}),
+    "source_url": URL_SCHEMA,
+    **ESTIMATE_FIELDS,
+})
+DIGEST_ARTISTS = ("vaundy", "back_number", "higedan")
+DIGEST_RANK = {tier: rank for rank, tier in enumerate(ACTION_TIERS)}
+PARTY_SCHEMA = {"type": "integer", "minimum": 1, "maximum": 10, "default": 1}
+FEE_SCHEMA = {"type": "number", "minimum": 0, "maximum": 10, "default": 0}
+BUDGET_ITEM_FIELDS = {
+    "label": _nullable(_string(80, 0)),
+    "amount_jpy": AMOUNT_SCHEMA,
+    "quantity": {"type": "integer", "minimum": 1, "maximum": 99},
+}
+BUDGET_ITEM_INPUT = _obj({**BUDGET_ITEM_FIELDS, "label": _string(80)}, ["label", "amount_jpy"])
+WON_SCHEMA = _nullable({"type": "integer", "minimum": 0})
+YEN_TOTAL_SCHEMA = {"type": "number", "minimum": 0}
+BUDGET_FIELDS = {
+    "party_size": PARTY_SCHEMA,
+    "card_fee_pct": FEE_SCHEMA,
+    "breakdown": _arr(_obj({
+        **BUDGET_ITEM_FIELDS,
+        "subtotal_jpy": YEN_TOTAL_SCHEMA,
+        "estimated_krw": WON_SCHEMA,
+    }), 13),
+    "subtotal_jpy": YEN_TOTAL_SCHEMA,
+    "subtotal_krw": WON_SCHEMA,
+    "card_fee_krw": WON_SCHEMA,
+    "total_krw": WON_SCHEMA,
+    "per_person_krw": WON_SCHEMA,
+    **FX_FIELDS,
+}
+HUB_SCHEMA = _enum(*HUBS)
+DIGEST_KIND_SCHEMA = _enum("all", *KIND_SCHEMA["enum"])
+LEVEL_SCHEMA = _enum("green", "yellow", "red")
+PARTICIPATION_FIELDS = {
+    "participation_signal": _obj({
+        "level": LEVEL_SCHEMA,
+        "emoji": _enum("🟢", "🟡", "🔴"),
+        "label_ko": _string(80),
+        "reason_ko": _string(240),
+    }),
+    "d_day": _string(32),
+}
+NOTICE_DATE_SCHEMA = {"type": "string", "pattern": "^(?:[0-9]{4}-)?[0-9]{2}-[0-9]{2}$"}
+NOTICE_TIME_SCHEMA = {"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"}
 
 TOOL_NAMES = [
     "resolve_artist",
     "get_artist_brief",
+    "get_oshi_digest",
     "get_event_details",
     "mark_items_seen",
     "export_calendar_ics",
+    "convert_jpy_krw",
+    "plan_trip_route",
+    "parse_jp_notice",
 ]
 TOOL_DESCS = [
     "한국어 별명·일본어·영문 이름으로 아티스트를 처음 찾거나 후보를 좁힐 때 호출한다. 일반명사·동명이인은 확인하며 공연·예매 상태를 답하지 않는다.",
     "확인된 아티스트 ID로 기간 내 공식 소식과 읽음 이후 변경을 조회한다. 읽음으로 바꾸지 않으며 범용 조회에서 미확인 공연을 단정하지 않는다.",
+    "Vaundy·back number·Official髭男dism의 공식 소식을 한 세션에서 모아 행동 우선순위와 엔화 기준 환율을 보여 준다.",
     "회차의 출처·개연·신청 창·자격·마감을 대조할 때 호출한다. 좌석·배송·사용자 자격을 보증하거나 접수를 대행하지 않는다.",
     "사용자가 봤다고 명시한 항목과 표시된 판본만 현재 앱 세션에서 읽음 처리한다. 전체 항목을 암묵적으로 읽음 처리하지 않는다.",
-    "사용자가 선택한 확정 회차 시작 또는 고정 접수 마감의 HTTPS 캘린더 파일을 발급한다. 지난·취소·추정 시각은 발급할 수 없으며 단말 캘린더에 직접 쓰지 않는다.",
+    "확정 회차 시작·접수 시작·고정 마감·당첨 발표의 .ics 파일과 Google Calendar 링크를 발급한다. 단말 캘린더에 직접 쓰지 않는다.",
+    "티켓·굿즈·여행 비용의 단일 엔화 금액 또는 묶음 총예산과 인당 금액을 기준 환율로 계산한다.",
+    "공식 행사 일정과 장소를 바탕으로 원정 동선·지도 검색·준비 체크리스트·예산·카카오톡 공유 카드를 만든다.",
+    "붙여 넣은 임의 일본어 공지를 서버 내부에서 분석해 일정·접수·가격·용어와 참여 신호를 추출한다.",
 ]
 TOOL_INPUTS = [
     _obj(
@@ -223,6 +296,14 @@ TOOL_INPUTS = [
         },
         ["artist_id"],
     ),
+    _obj({
+        "session_ref": REF_SCHEMA,
+        "period": {**_enum("upcoming", "week", "recent"), "default": "upcoming"},
+        "filter": {**_enum("unseen", "all"), "default": "unseen"},
+        "limit_per_artist": {"type": "integer", "minimum": 1, "maximum": 5, "default": 4},
+        "kind": {**DIGEST_KIND_SCHEMA, "default": "all"},
+        "only_calendar_ready": {"type": "boolean", "default": False},
+    }, []),
     _obj({"item_id": ID_SCHEMA, "session_ref": REF_SCHEMA}, ["item_id"]),
     _obj({"session_ref": REF_SCHEMA, "items": _arr(PAIR_SCHEMA, 10, 1)}),
     _obj(
@@ -234,11 +315,24 @@ TOOL_INPUTS = [
         },
         ["item_id", "revision", "target"],
     ),
+    _obj({
+        "amount_jpy": AMOUNT_SCHEMA, "label": _string(80, 0),
+        "items": _arr(BUDGET_ITEM_INPUT, 12, 1),
+        "party_size": PARTY_SCHEMA, "card_fee_pct": FEE_SCHEMA,
+    }, []),
+    _obj({
+        "item_id": ID_SCHEMA, "hub_preset": HUB_SCHEMA,
+        "party_size": PARTY_SCHEMA, "card_fee_pct": FEE_SCHEMA,
+        "extra_items": _arr(BUDGET_ITEM_INPUT, 10),
+    }, []),
+    _obj({"text": _string(4000, 5), "source_label": _string(80, 0)}, ["text"]),
 ]
-TOOL_INPUTS[4]["oneOf"] = [
+TOOL_INPUTS[5]["oneOf"] = [
     {"properties": {"target": {"const": "event_start"}}, "not": {"required": ["window_id"]}},
-    {"properties": {"target": {"const": "window_close"}}, "required": ["window_id"]},
+    {"properties": {"target": _enum("window_close", "window_open", "result_announce")}, "required": ["window_id"]},
 ]
+TOOL_INPUTS[6]["anyOf"] = [{"required": ["amount_jpy"]}, {"required": ["items"]}]
+TOOL_INPUTS[7]["anyOf"] = [{"required": ["item_id"]}, {"required": ["hub_preset"]}]
 TOOL_PAYLOADS = [
     _obj(
         {
@@ -260,6 +354,29 @@ TOOL_PAYLOADS = [
             "seen_excluded": {"type": "integer", "minimum": 0},
         }
     ),
+    _obj({
+        "session_ref": REF_SCHEMA,
+        "as_of": TIME_SCHEMA,
+        "period": _enum("upcoming", "week", "recent"),
+        "filter": _enum("unseen", "all"),
+        "kind": DIGEST_KIND_SCHEMA,
+        "only_calendar_ready": {"type": "boolean"},
+        "seen_excluded": {"type": "integer", "minimum": 0},
+        "artists": _arr(_obj({
+            "artist_id": ID_SCHEMA,
+            "official_name": _string(150),
+            "count": {"type": "integer", "minimum": 0, "maximum": 5},
+            "source_status": SOURCE_SCHEMA,
+        }), 3),
+        "entries": _arr(_obj({
+            **ENTRY_SCHEMA["properties"],
+            "artist_official_name": _string(150),
+            "action_tier": _enum(*ACTION_TIERS),
+            "next_action_ko": _nullable(_string(240)),
+            **PARTICIPATION_FIELDS,
+        }), 15),
+        "fx_summary": _obj(FX_FIELDS),
+    }),
     _obj(
         {
             "card": CARD_SCHEMA,
@@ -267,6 +384,17 @@ TOOL_PAYLOADS = [
             "windows": _arr(WINDOW_SCHEMA, 20),
             "more_windows": {"type": "boolean"},
             "notes": _arr(_string(240), 6),
+            "jp_kr_pairs": _arr(_obj({"label": _string(100), "ja": _string(400), "ko": _string(400)}), 20),
+            "travel_check": _nullable(_obj({
+                "timezone_note": _string(240),
+                "overseas_ticket": _string(240),
+                "venue_query": _nullable(_string(200)),
+                "google_maps_url": _nullable(URL_SCHEMA),
+                "entry_tip": _string(240),
+            })),
+            "pricing": _nullable(_arr(PRICE_SCHEMA, 20, 1)),
+            "next_action_ko": _nullable(_string(240)),
+            **PARTICIPATION_FIELDS,
         }
     ),
     _obj({"accepted": _arr(PAIR_SCHEMA, 10, 1)}),
@@ -277,11 +405,68 @@ TOOL_PAYLOADS = [
             "target": TARGET_SCHEMA,
             "window_id": _nullable(ID_SCHEMA),
             "url": URL_SCHEMA,
+            "ics_url": URL_SCHEMA,
+            "google_calendar_url": {**URL_SCHEMA, "maxLength": 8192},
             "uid": _string(180),
             "starts_at_utc": TIME_SCHEMA,
             "expires_at": TIME_SCHEMA,
         }
     ),
+    _obj({
+        "amount_jpy": _nullable(AMOUNT_SCHEMA),
+        "label": _nullable(_string(80, 0)),
+        **BUDGET_FIELDS,
+        **ESTIMATE_FIELDS,
+        "note_ko": _string(240),
+    }),
+    _obj({
+        "card": CARD_SCHEMA,
+        "as_of": TIME_SCHEMA,
+        **PARTICIPATION_FIELDS,
+        "hub_preset": _nullable(HUB_SCHEMA),
+        "hub_facts": _nullable(_obj({
+            "nearest_station": _string(160), "shopping_sights": _string(160),
+            "stay_hubs": _string(160), "transit_note_ko": _string(240),
+        })),
+        **{key: _nullable(URL_SCHEMA) for key in MAP_SEARCH_TERMS},
+        "timeline": _arr(_obj({
+            "stage": _enum("meal", "shopping", "queue", "doors", "start", "end", "return"),
+            "at": STAMP_SCHEMA, "label_ko": _string(120),
+            "basis": _enum("official", "suggested", "estimated"),
+        }), 7),
+        "checklist": _obj({stage: _arr(_string(240), 6) for stage in ("d_30_to_14", "d_7_to_1", "event_day")}),
+        "budget": _obj({
+            **BUDGET_FIELDS,
+            "total_jpy": _nullable(YEN_TOTAL_SCHEMA),
+            "official_unit_price_jpy": _nullable(AMOUNT_SCHEMA),
+            "official_price_source_url": _nullable(URL_SCHEMA),
+        }),
+        "share_card_ko": _string(4500),
+    }),
+    _obj({
+        "source_label": _nullable(_string(80, 0)),
+        "dates_and_times": _obj({
+            "dates": _arr(NOTICE_DATE_SCHEMA, 4000),
+            "doors": _arr(NOTICE_TIME_SCHEMA, 4000),
+            "starts": _arr(NOTICE_TIME_SCHEMA, 4000),
+            "application_windows": _arr(_obj({
+                "terms": _arr(_string(16), 7),
+                "opens_date": _nullable(NOTICE_DATE_SCHEMA), "opens_time": _nullable(NOTICE_TIME_SCHEMA),
+                "closes_date": _nullable(NOTICE_DATE_SCHEMA), "closes_time": _nullable(NOTICE_TIME_SCHEMA),
+            }), 4000),
+            "timezone_warning": _enum("explicit_jst", "assumed_local", "other_timezone_present"),
+        }),
+        "prices": _arr(_obj({
+            "amount_jpy": YEN_TOTAL_SCHEMA,
+            "tax_status": _enum("tax_included", "tax_excluded", "unknown"),
+            **ESTIMATE_FIELDS,
+        }), 4000),
+        "glossary_hits": _arr(_obj({"term": _string(32), "explanation_ko": _string(200)}), 15),
+        "participation_signal": LEVEL_SCHEMA,
+        "signal_reason_ko": _string(240),
+        "warnings": _arr(_string(250), 12),
+        "next_action_ko": _string(240),
+    }),
 ]
 
 TOOLS: list[dict[str, Any]] = [
@@ -424,8 +609,80 @@ def _aggregate_source_status(statuses: set[str], has_seed: bool) -> str:
     return "mixed"
 
 
+def _format_fx(
+    fx: tuple[float | None, str | None, str], *, amount_jpy: int | float | None = None,
+) -> dict[str, Any]:
+    rate, rate_date, status = fx
+    fields = {
+        "rate_per_100_jpy": round(rate * 100, 2) if rate is not None else None,
+        "rate_date": rate_date,
+        "fx_provider": FX_PROVIDER,
+        "fx_status": status,
+    }
+    if amount_jpy is not None:
+        fields["estimated_krw"] = round(amount_jpy * rate) if rate is not None else None
+    return fields
+
+
+def _budget_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{**row, "quantity": int(row.get("quantity", 1))} for row in items]
+
+
+def _share_source_url(urls: list[str]) -> str | None:
+    for url in urls:
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            continue
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None:
+            continue
+        if any(
+            key.lower().replace("-", "_") in {
+                "key", "api_key", "x_api_key", "token", "access_token", "auth", "authorization",
+                "session", "session_ref", "session_id", "signature",
+            }
+            for key, _ in parse_qsl(parsed.query, keep_blank_values=True)
+        ):
+            continue
+        return parsed._replace(fragment="").geturl()
+    return None
+
+
+def _build_budget(
+    rows: list[dict[str, Any]], party_size: int, fee_pct: float,
+    fx: tuple[float | None, str | None, str],
+) -> dict[str, Any]:
+    rate = fx[0]
+    breakdown = []
+    for row in rows:
+        subtotal = row["amount_jpy"] * row["quantity"]
+        breakdown.append({
+            **row, "subtotal_jpy": subtotal,
+            "estimated_krw": round(subtotal * rate) if rate is not None else None,
+        })
+    subtotal_jpy = sum(row["subtotal_jpy"] for row in breakdown)
+    subtotal_krw = card_fee_krw = total_krw = per_person_krw = None
+    if rate is not None and breakdown:
+        raw_krw = subtotal_jpy * rate
+        subtotal_krw = round(raw_krw)
+        card_fee_krw = round(raw_krw * (fee_pct / 100))
+        total_krw = subtotal_krw + card_fee_krw
+        per_person_krw = round(total_krw / party_size)
+    return {
+        "party_size": party_size,
+        "card_fee_pct": fee_pct,
+        "breakdown": breakdown,
+        "subtotal_jpy": subtotal_jpy,
+        "subtotal_krw": subtotal_krw,
+        "card_fee_krw": card_fee_krw,
+        "total_krw": total_krw,
+        "per_person_krw": per_person_krw,
+        **_format_fx(fx),
+    }
+
+
 class OshiService:
-    """Core business service backing all 5 MCP tools."""
+    """Core business service backing the MCP tools."""
 
     def __init__(
         self,
@@ -509,28 +766,53 @@ class OshiService:
         self, tool_name: str, arguments: dict[str, Any], *, binding_hash: str | None = None
     ) -> dict[str, Any]:
         as_of = self.now()
+        if tool_name in ("get_oshi_digest", "convert_jpy_krw", "plan_trip_route", "parse_jp_notice"):
+            schema = TOOL_MAP[tool_name]["inputSchema"]
+            if not jsonschema.Draft202012Validator(schema).is_valid(arguments):
+                return self._err(
+                    tool_name, as_of=as_of, code="INVALID_ARGUMENT",
+                    message="필수 인수와 입력 형식 또는 범위를 확인해 주세요.",
+                )
+        if tool_name in ("convert_jpy_krw", "plan_trip_route"):
+            amounts = [row["amount_jpy"] for row in arguments.get("items", arguments.get("extra_items", []))]
+            if "amount_jpy" in arguments:
+                amounts.append(arguments["amount_jpy"])
+            if any(not math.isfinite(value) for value in [arguments.get("card_fee_pct", 0), *amounts]):
+                return self._err(
+                    tool_name, as_of=as_of, code="INVALID_ARGUMENT",
+                    message="엔화 금액과 카드 수수료는 유한한 숫자여야 합니다.",
+                )
         if tool_name == "resolve_artist":
             return await self._resolve_artist(arguments, as_of)
         if tool_name == "get_artist_brief":
             return await self._get_artist_brief(arguments, as_of, binding_hash=binding_hash)
+        if tool_name == "get_oshi_digest":
+            return await self._get_oshi_digest(arguments, as_of, binding_hash=binding_hash)
         if tool_name == "get_event_details":
             return await self._get_event_details(arguments, as_of, binding_hash=binding_hash)
         if tool_name == "mark_items_seen":
             return await self._mark_items_seen(arguments, as_of, binding_hash=binding_hash)
         if tool_name == "export_calendar_ics":
             return await self._export_calendar_ics(arguments, as_of)
+        if tool_name == "convert_jpy_krw":
+            return await self._convert_jpy_krw(arguments, as_of)
+        if tool_name == "plan_trip_route":
+            return await self._plan_trip_route(arguments, as_of)
+        if tool_name == "parse_jp_notice":
+            return await self._parse_jp_notice(arguments, as_of)
         return self._err(
             "resolve_artist",
             as_of=as_of,
             code="INVALID_ARGUMENT",
-            message=f"알 수 없는 도구입니다: {tool_name}",
+            message="알 수 없는 도구입니다.",
         )
 
     # ------------------------------------------------------------------
     # Tool 1: resolve_artist
     # ------------------------------------------------------------------
     async def _resolve_artist(self, args: dict[str, Any], as_of: int) -> dict[str, Any]:
-        query = args["query"].strip()
+        raw_query = args["query"]
+        query = raw_query.strip()
         explicit_ctx = args.get("context", "unspecified")
         selected_id = args.get("selected_artist_id")
 
@@ -636,6 +918,7 @@ class OshiService:
         # Generic discovery path via Wikidata + iTunes JP
         search_term = stripped if (used_stripped or stripped) else query
         try:
+            validate_artist_lookup_query(raw_query)
             disc = await self.ingestor.resolve_generic_artist(search_term, as_of)
         except StoreError as exc:
             return self._err(
@@ -644,7 +927,7 @@ class OshiService:
                 code=exc.code,
                 message=exc.message,
                 retryable=exc.retryable,
-                source_status="unavailable",
+                source_status="not_queried" if exc.code == "INVALID_ARGUMENT" else "unavailable",
             )
 
         cands_raw = disc["candidates"]
@@ -708,7 +991,7 @@ class OshiService:
                 "get_artist_brief",
                 as_of=as_of,
                 code="NOT_FOUND",
-                message=f"아티스트 ID({artist_id})를 찾을 수 없습니다. 먼저 resolve_artist로 확인해 주세요.",
+                message="아티스트 ID를 찾을 수 없습니다. 먼저 resolve_artist로 확인해 주세요.",
             )
 
         period = args.get("period", "week")
@@ -761,46 +1044,9 @@ class OshiService:
         range_from, range_until = compute_period_bounds(period, as_of)
         seen_map = self.store.get_seen_map(scope_hash)
 
-        candidates: list[tuple[tuple[int, int, str], dict[str, Any]]] = []
-        seen_excluded = 0
-        for item in all_items:
-            if not item_in_range(item, range_from, range_until, as_of):
-                continue
-
-            rev = int(item["revision"])
-            seen_rev = seen_map.get(item["id"])
-            if seen_rev is None:
-                read_state = "new"
-                changes: list[dict[str, Any]] = []
-            elif seen_rev >= rev:
-                read_state = "seen"
-                changes = []
-            else:
-                read_state = "changed"
-                old_facts = self.store.get_version_facts(item["id"], seen_rev)
-                cur_facts = self.store.get_version_facts(item["id"], rev) or compute_facts_snapshot(
-                    item, item.get("windows", [])
-                )
-                changes = compute_diff(old_facts, cur_facts, item.get("tzid"))
-
-            if flt == "unseen" and read_state == "seen":
-                seen_excluded += 1
-                continue
-
-            card = _format_card(item, as_of, artist_fallback_url=artist.get("official_url"))
-            win_list = [_format_window(w, as_of) for w in item.get("windows", [])[:3]]
-            if len(item.get("windows", [])) > 3:
-                warnings.append(
-                    f"항목({item['id']})의 신청 창이 3개를 초과하여 일부만 표시했습니다. get_event_details로 전체를 확인하세요."
-                )
-            entry = {
-                "card": card,
-                "read_state": read_state,
-                "changes": changes,
-                "windows": win_list,
-            }
-            sort_key = compute_item_sort_key(item, read_state, as_of)
-            candidates.append((sort_key, entry))
+        candidates, seen_excluded = self._collect_entries(
+            artist, all_items, seen_map, flt, range_from, range_until, as_of, warnings,
+        )
 
         candidates.sort(key=lambda x: x[0])
         selected = [e for _, e in candidates[:limit]]
@@ -844,7 +1090,154 @@ class OshiService:
         )
 
     # ------------------------------------------------------------------
-    # Tool 3: get_event_details
+    def _collect_entries(
+        self,
+        artist: dict[str, Any],
+        all_items: list[dict[str, Any]],
+        seen_map: dict[str, int],
+        flt: str,
+        range_from: int,
+        range_until: int,
+        as_of: int,
+        warnings: list[str],
+        *,
+        digest: bool = False,
+    ) -> tuple[list[tuple[tuple[int, int, str], dict[str, Any]]], int]:
+        candidates: list[tuple[tuple[int, int, str], dict[str, Any]]] = []
+        seen_excluded = 0
+        for item in all_items:
+            if not item_in_range(item, range_from, range_until, as_of):
+                continue
+
+            rev = int(item["revision"])
+            seen_rev = seen_map.get(item["id"])
+            if seen_rev is None:
+                read_state = "new"
+                changes: list[dict[str, Any]] = []
+            elif seen_rev >= rev:
+                read_state = "seen"
+                changes = []
+            else:
+                read_state = "changed"
+                old_facts = self.store.get_version_facts(item["id"], seen_rev)
+                cur_facts = self.store.get_version_facts(item["id"], rev) or compute_facts_snapshot(
+                    item, item.get("windows", [])
+                )
+                changes = compute_diff(old_facts, cur_facts, item.get("tzid"))
+
+            if flt == "unseen" and read_state == "seen":
+                seen_excluded += 1
+                continue
+
+            card = _format_card(item, as_of, artist_fallback_url=artist.get("official_url"))
+            raw_windows = item.get("windows", [])
+            win_list = [_format_window(w, as_of) for w in (raw_windows if digest else raw_windows[:3])]
+            if len(item.get("windows", [])) > 3:
+                warnings.append(
+                    f"항목({item['id']})의 신청 창이 3개를 초과하여 일부만 표시했습니다. get_event_details로 전체를 확인하세요."
+                )
+            entry = {
+                "card": card,
+                "read_state": read_state,
+                "changes": changes,
+                "windows": win_list,
+            }
+            if digest:
+                entry["action_tier"] = classify_action_tier(entry, as_of)
+                entry["next_action_ko"] = next_action_ko(entry)
+                entry["artist_official_name"] = _format_artist(artist)["official_name"]
+                entry["windows"] = win_list[:3]
+                entry["participation_signal"] = participation_signal(item, as_of)
+                entry["d_day"] = compute_d_day(item, as_of)
+            sort_key = compute_item_sort_key(item, read_state, as_of)
+            candidates.append((sort_key, entry))
+
+        return candidates, seen_excluded
+
+    async def _get_oshi_digest(
+        self, args: dict[str, Any], as_of: int, *, binding_hash: str | None = None
+    ) -> dict[str, Any]:
+        session_ref = args.get("session_ref")
+        if session_ref:
+            scope_hash = self.store.validate_session(session_ref, as_of, binding_hash=binding_hash)
+            if not scope_hash:
+                return self._err(
+                    "get_oshi_digest", as_of=as_of, code="SESSION_INVALID",
+                    message="세션 영수증이 유효하지 않거나 만료되었습니다.",
+                )
+        else:
+            session_ref, scope_hash = self.store.create_session(as_of, binding_hash=binding_hash)
+
+        period = args.get("period", "upcoming")
+        flt = args.get("filter", "unseen")
+        limit = args.get("limit_per_artist", 4)
+        kind = args.get("kind", "all")
+        only_calendar_ready = args.get("only_calendar_ready", False)
+        range_from, range_until = compute_period_bounds(period, as_of)
+        seen_map = self.store.get_seen_map(scope_hash)
+        artists = [artist for aid in DIGEST_ARTISTS if (artist := self.store.get_artist(aid))]
+        fx, *refreshes = await asyncio.gather(
+            self.ingestor.get_jpy_krw_rate(as_of),
+            *(self.ingestor.refresh_artist_sources(artist, as_of) for artist in artists),
+        )
+
+        entries: list[dict[str, Any]] = []
+        summaries = []
+        statuses: set[str] = set()
+        urls = [FX_URL]
+        warnings = []
+        seen_excluded = 0
+        for artist, refresh in zip(artists, refreshes, strict=True):
+            items = self.store.get_artist_items(artist["id"])
+            artist_statuses = set(refresh["statuses"])
+            if any(item.get("source_mode") == "seed" for item in items):
+                artist_statuses.add("seed")
+            statuses.update(artist_statuses)
+            warnings.extend(refresh["warnings"])
+            urls.extend(artist.get("source_urls", []))
+            items = [
+                item for item in items
+                if (kind == "all" or item["kind"] == kind)
+                and (not only_calendar_ready or is_calendar_ready(item, as_of))
+            ]
+            candidates, excluded = self._collect_entries(
+                artist, items, seen_map, flt, range_from, range_until, as_of, warnings, digest=True,
+            )
+            seen_excluded += excluded
+            candidates.sort(key=lambda pair: (DIGEST_RANK[pair[1]["action_tier"]], pair[0]))
+            selected = [entry for _, entry in candidates[:limit]]
+            entries.extend(selected)
+            summaries.append({
+                "artist_id": artist["id"],
+                "official_name": _format_artist(artist)["official_name"],
+                "count": len(selected),
+                "source_status": _aggregate_source_status(artist_statuses, has_seed=False),
+            })
+
+        entries.sort(key=lambda e: (DIGEST_RANK[e["action_tier"]], e["card"]["item_id"]))
+        self.store.record_presented(
+            scope_hash, [(e["card"]["item_id"], e["card"]["revision"]) for e in entries], as_of,
+        )
+        for entry in entries:
+            urls.extend(entry["card"]["source_urls"])
+            for w in entry["windows"]:
+                urls.extend(w["source_urls"])
+        if fx[0] is None:
+            warnings.insert(0, FX_WARNING)
+        return self._ok(
+            "get_oshi_digest", as_of=as_of,
+            source_status=_aggregate_source_status(statuses, has_seed=False),
+            source_urls=urls, warnings=list(dict.fromkeys(warnings)),
+            data={
+                "session_ref": session_ref, "as_of": utc_iso(as_of), "period": period, "filter": flt,
+                "kind": kind, "only_calendar_ready": only_calendar_ready,
+                "seen_excluded": seen_excluded, "artists": summaries, "entries": entries,
+                "fx_summary": _format_fx(fx),
+            },
+        )
+
+    # ------------------------------------------------------------------
+    # get_event_details
     # ------------------------------------------------------------------
     async def _get_event_details(
         self, args: dict[str, Any], as_of: int, *, binding_hash: str | None = None
@@ -856,7 +1249,7 @@ class OshiService:
                 "get_event_details",
                 as_of=as_of,
                 code="NOT_FOUND",
-                message=f"항목 ID({item_id})를 찾을 수 없습니다.",
+                message="항목 ID를 찾을 수 없습니다.",
             )
 
         session_ref = args.get("session_ref")
@@ -883,19 +1276,38 @@ class OshiService:
         urls = list(card["source_urls"])
         for w in windows:
             urls.extend(w["source_urls"])
+        warnings = ["신청 창이 20개를 초과하여 일부만 표시했습니다."] if more_windows else []
+        editorial = get_verified_item_editorial(item_id)
+        official_prices = editorial["pricing"]
+        if official_prices:
+            fx = await self.ingestor.get_jpy_krw_rate(as_of)
+            editorial["pricing"] = [
+                {**price, **_format_fx(fx, amount_jpy=price["amount_jpy"])} for price in official_prices
+            ]
+            urls.extend(price["source_url"] for price in official_prices)
+            urls.append(FX_URL)
+            if fx[0] is None:
+                warnings.append(FX_WARNING)
+        else:
+            editorial["pricing"] = None
+            notes = [*notes[:5], "공식 가격 미확인"]
 
         return self._ok(
             "get_event_details",
             as_of=as_of,
             source_status=card["source_status"],
             source_urls=urls,
-            warnings=["신청 창이 20개를 초과하여 일부만 표시했습니다."] if more_windows else [],
+            warnings=warnings,
             data={
                 "card": card,
                 "as_of": utc_iso(as_of),
                 "windows": windows,
                 "more_windows": more_windows,
                 "notes": notes,
+                **editorial,
+                "participation_signal": participation_signal(item, as_of),
+                "d_day": compute_d_day(item, as_of),
+                "next_action_ko": next_action_ko({"card": card, "windows": windows}),
             },
         )
 
@@ -951,11 +1363,11 @@ class OshiService:
                 "export_calendar_ics",
                 as_of=as_of,
                 code="NOT_FOUND",
-                message=f"항목 ID({item_id})를 찾을 수 없습니다.",
+                message="항목 ID를 찾을 수 없습니다.",
             )
 
         window = None
-        if target == "window_close":
+        if target != "event_start":
             for w in item.get("windows", []):
                 if w["id"] == window_id:
                     window = w
@@ -998,8 +1410,126 @@ class OshiService:
                 "target": issued["target"],
                 "window_id": issued["window_id"],
                 "url": issued["url"],
+                "ics_url": issued["ics_url"],
+                "google_calendar_url": issued["google_calendar_url"],
                 "uid": issued["uid"],
                 "starts_at_utc": utc_iso(issued["starts_at_utc"]),
                 "expires_at": utc_iso(issued["expires_at"]),
             },
+        )
+
+    async def _convert_jpy_krw(self, args: dict[str, Any], as_of: int) -> dict[str, Any]:
+        amount = args.get("amount_jpy")
+        label = args.get("label")
+        rows = _budget_rows(args.get("items", []))
+        if amount is not None:
+            rows.insert(0, {"label": label, "amount_jpy": amount, "quantity": 1})
+        fx = await self.ingestor.get_jpy_krw_rate(as_of)
+        budget = _build_budget(rows, int(args.get("party_size", 1)), args.get("card_fee_pct", 0), fx)
+        return self._ok(
+            "convert_jpy_krw", as_of=as_of, source_status=fx[2], source_urls=[FX_URL],
+            warnings=[FX_WARNING] if fx[0] is None else [],
+            data={
+                "amount_jpy": amount,
+                "label": label,
+                **budget,
+                "estimated_krw": _format_fx(fx, amount_jpy=amount).get("estimated_krw"),
+                "note_ko": "기준 환율로 계산한 예상 금액입니다. 해외 카드 결제 및 예매 수수료가 추가될 수 있습니다.",
+            },
+        )
+
+    async def _plan_trip_route(self, args: dict[str, Any], as_of: int) -> dict[str, Any]:
+        preset = args.get("hub_preset")
+        item_id = args.get("item_id") or HUBS[preset][0]
+        if preset and HUBS[preset][0] != item_id:
+            return self._err(
+                "plan_trip_route", as_of=as_of, code="INVALID_ARGUMENT",
+                message="item_id와 hub_preset은 같은 회차를 가리켜야 합니다.",
+            )
+        item = self.store.get_item(item_id)
+        if not item:
+            return self._err(
+                "plan_trip_route", as_of=as_of, code="NOT_FOUND",
+                message="공식 일정 목록에서 항목 ID를 찾을 수 없습니다.",
+            )
+        hub = ITEM_HUBS.get(item_id)
+        card = _format_card(item, as_of)
+        signal = participation_signal(item, as_of)
+        d_day = compute_d_day(item, as_of)
+        facts, links = trip_locations(item, hub)
+        timeline = trip_timeline(item)
+        warnings = []
+        if not links["venue_map_url"]:
+            warnings.append("확인된 방문 장소가 없어 지도 검색 링크를 제공할 수 없습니다.")
+        if item["kind"] == "popup":
+            warnings.append("동선의 시각은 운영 첫날 기준 제안입니다. 실제 방문은 본인 예약 시간과 최종 입장 시각을 확인하세요.")
+
+        party_size = int(args.get("party_size", 1))
+        prices = get_verified_item_editorial(item_id)["pricing"] or []
+        official_price = prices[0] if len(prices) == 1 and item["fact_status"] == "confirmed" else None
+        rows = _budget_rows(args.get("extra_items", []))
+        urls = list(card["source_urls"])
+        if official_price:
+            rows.insert(0, {
+                "label": official_price["label"], "amount_jpy": official_price["amount_jpy"], "quantity": party_size,
+            })
+            urls.append(official_price["source_url"])
+        elif len(prices) > 1:
+            warnings.append("공식 가격에 여러 옵션이 있어 자동 합산을 보류했습니다. 선택한 가격을 추가 비용에 입력하세요.")
+        else:
+            warnings.append("합산할 공식 가격이 확인되지 않아 입력한 비용만 계산합니다.")
+        fx = (None, None, "unavailable")
+        if rows:
+            fx = await self.ingestor.get_jpy_krw_rate(as_of)
+            urls.append(FX_URL)
+            if fx[0] is None:
+                warnings.append(FX_WARNING)
+        budget = _build_budget(rows, party_size, args.get("card_fee_pct", 0), fx)
+        budget.update({
+            "total_jpy": budget["subtotal_jpy"] if rows else None,
+            "official_unit_price_jpy": official_price["amount_jpy"] if official_price else None,
+            "official_price_source_url": official_price["source_url"] if official_price else None,
+        })
+
+        starts = card["starts"]["display_local"] or "시각 미확인"
+        doors = card["doors"]["display_local"] or "미확인"
+        share_lines = [
+            f"{signal['emoji']} {signal['label_ko']} · {d_day}",
+            f"🎫 {card['title']}",
+            f"🗓️ 일정 {starts} / 입장 {doors}",
+        ]
+        if budget["per_person_krw"] is not None:
+            share_lines.append(f"💴 1인 약 {budget['per_person_krw']:,}원 (반영된 비용 기준)")
+        if links["venue_map_url"]:
+            share_lines.append(f"📍 지도 {links['venue_map_url']}")
+        source_url = _share_source_url(item.get("source_urls", []))
+        if source_url:
+            share_lines.append(f"🔗 공식 안내 {source_url}")
+
+        return self._ok(
+            "plan_trip_route", as_of=as_of, source_status=card["source_status"], source_urls=urls, warnings=warnings,
+            data={
+                "card": card, "as_of": utc_iso(as_of), "participation_signal": signal, "d_day": d_day,
+                "hub_preset": hub, "hub_facts": facts, **links, "timeline": timeline,
+                "checklist": trip_checklist(item["kind"], hub), "budget": budget,
+                "share_card_ko": "\n".join(share_lines),
+            },
+        )
+
+    async def _parse_jp_notice(self, args: dict[str, Any], as_of: int) -> dict[str, Any]:
+        data = parse_notice(args["text"])
+        data["source_label"] = args.get("source_label")
+        status = "not_queried"
+        urls = []
+        if data["prices"]:
+            fx = await self.ingestor.get_jpy_krw_rate(as_of)
+            status = fx[2]
+            urls.append(FX_URL)
+            for price in data["prices"]:
+                price.update(_format_fx(fx, amount_jpy=price["amount_jpy"]))
+            if fx[0] is None:
+                data["warnings"].append(FX_WARNING)
+        return self._ok(
+            "parse_jp_notice", as_of=as_of, source_status=status, source_urls=urls,
+            warnings=data["warnings"], data=data,
         )

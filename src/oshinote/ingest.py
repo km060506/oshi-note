@@ -4,17 +4,35 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import math
 import re
-from datetime import datetime, timezone
+from datetime import date
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import defusedxml.ElementTree as ET
 import httpx
 
+from oshinote import __version__
 from oshinote.store import Store, StoreError, normalize_text, parse_iso_to_epoch
 
-USER_AGENT = "OshiNoteMCP/0.1 (+https://be-myagent.ai; contact=oshinote@users.noreply.github.com)"
+USER_AGENT = f"OshiNoteMCP/{__version__} (+https://be-myagent.ai; contact=oshinote@users.noreply.github.com)"
+OUTBOUND_HOSTS = frozenset({
+    "www.youtube.com", "higedan-store.jp", "www.wikidata.org",
+    "itunes.apple.com", "api.frankfurter.dev",
+})
+FX_URL = "https://api.frankfurter.dev/v1/latest?base=JPY&symbols=KRW"
+FX_PROVIDER = "Frankfurter (ECB reference rate)"
+FX_WARNING = "기준 환율을 조회하지 못해 원화 예상 금액을 표시할 수 없습니다."
+PRIVATE_QUERY = re.compile(r"https?://|@|sk-|bearer|api[\s_-]*key|session[\s_-]*ref", re.I)
+
+
+def validate_artist_lookup_query(query: str) -> None:
+    normalized = normalize_text(query)
+    if len(query) > 40 or len(normalized) > 40 or PRIVATE_QUERY.search(normalize_text(unquote(normalized))):
+        raise StoreError("INVALID_ARGUMENT", "외부 검색에는 40자 이내의 아티스트 이름만 입력해 주세요.")
+
+
 ATOM_NS = {
     "atom": "http://www.w3.org/2005/Atom",
     "yt": "http://www.youtube.com/xml/schemas/2015",
@@ -69,29 +87,88 @@ class Ingestor:
         self.feed_ttl_seconds = feed_ttl_seconds
         self.per_request_timeout = per_request_timeout
         self.overall_budget_seconds = overall_budget_seconds
-        self.youtube_api_key = (youtube_api_key or "").strip() or None
-        self.kopis_api_key = (kopis_api_key or "").strip() or None
         self._inflight: dict[str, asyncio.Task[dict[str, Any]]] = {}
         self._sem = asyncio.Semaphore(4)
+        self._fx_cache: tuple[int, float, str] | None = None
+        self._fx_task: asyncio.Task[tuple[int, float, str] | None] | None = None
 
     def _get_client(self) -> httpx.AsyncClient:
         if self._external_client is not None:
             return self._external_client
         if self._owned_client is None:
             self._owned_client = httpx.AsyncClient(
-                headers={"User-Agent": USER_AGENT},
-                follow_redirects=True,
+                follow_redirects=False,
+                trust_env=False,
                 timeout=httpx.Timeout(self.per_request_timeout, connect=self.per_request_timeout),
             )
         return self._owned_client
 
+    async def _get(
+        self, url: str, *, headers: dict[str, str] | None = None, timeout: float | None = None
+    ) -> httpx.Response:
+        try:
+            parsed = httpx.URL(url)
+            allowed = (
+                parsed.scheme == "https" and parsed.host in OUTBOUND_HOSTS
+                and not parsed.userinfo
+                and parsed.port in (None, 443)
+            )
+        except (ValueError, httpx.InvalidURL):
+            allowed = False
+        if not allowed:
+            raise httpx.InvalidURL("Outbound URL is not allowed")
+        request_timeout = httpx.Timeout(self.per_request_timeout if timeout is None else timeout)
+        request = httpx.Request(
+            "GET", parsed, headers={"User-Agent": USER_AGENT, **(headers or {})},
+            extensions={"timeout": request_timeout.as_dict()},
+        )
+        async with self._sem:
+            return await self._get_client().send(request, auth=None, follow_redirects=False)
+
+    async def get_jpy_krw_rate(self, as_of: int) -> tuple[float | None, str | None, str]:
+        cached = self._fx_cache
+        if cached is not None and 0 <= as_of - cached[0] < self.feed_ttl_seconds:
+            return cached[1], cached[2], "cached"
+        if self._fx_task is None or self._fx_task.done():
+            self._fx_task = asyncio.create_task(self._fetch_jpy_krw_rate(as_of))
+        fresh = await asyncio.shield(self._fx_task)
+        if fresh is None:
+            return None, None, "unavailable"
+        return fresh[1], fresh[2], "live"
+
+    async def _fetch_jpy_krw_rate(self, as_of: int) -> tuple[int, float, str] | None:
+        try:
+            async with asyncio.timeout(2.0):
+                response = await self._get(FX_URL, timeout=2.0)
+            response.raise_for_status()
+            payload = response.json()
+            rate = payload["rates"]["KRW"]
+            rate_date = date.fromisoformat(payload["date"]).isoformat()
+            if (
+                payload["base"] != "JPY" or payload.get("amount", 1) != 1
+                or type(rate) not in (int, float) or not math.isfinite(rate * 10**13)
+                or rate <= 0
+            ):
+                return None
+        except (httpx.HTTPError, TimeoutError, ValueError, TypeError, KeyError, OverflowError):
+            return None
+        self._fx_cache = (as_of, float(rate), rate_date)
+        return self._fx_cache
+
     async def aclose(self) -> None:
+        pending = [task for task in self._inflight.values() if not task.done()]
+        if self._fx_task is not None and not self._fx_task.done():
+            pending.append(self._fx_task)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         if self._owned_client is not None:
             await self._owned_client.aclose()
             self._owned_client = None
 
     # ------------------------------------------------------------------
-    # Public feed refresh (YouTube Atom + Store Atom + Optional KOPIS)
+    # Public feed refresh (YouTube Atom + Store Atom)
     # ------------------------------------------------------------------
     async def refresh_artist_sources(
         self, artist: dict[str, Any], as_of: int
@@ -121,7 +198,7 @@ class Ingestor:
             tasks.append((src, task))
 
         if tasks:
-            done, pending = await asyncio.wait(
+            done, _pending = await asyncio.wait(
                 [t for _, t in tasks], timeout=self.overall_budget_seconds
             )
             for src, t in tasks:
@@ -140,41 +217,27 @@ class Ingestor:
                 if self._inflight.get(src["id"]) is t and t.done():
                     self._inflight.pop(src["id"], None)
 
-        # Optional KOPIS check ONLY if KOPIS_API_KEY is configured
-        if self.kopis_api_key:
-            kopis_res = await self._check_kopis_optional(artist, as_of)
-            if kopis_res.get("status"):
-                statuses.add(kopis_res["status"])
-            if kopis_res.get("warning"):
-                warnings.append(kopis_res["warning"])
-
         return {"statuses": statuses, "warnings": warnings, "queried_urls": queried_urls}
 
     async def _fetch_single_source(
         self, artist: dict[str, Any], src: dict[str, Any], as_of: int
     ) -> dict[str, Any]:
-        headers: dict[str, str] = {"User-Agent": USER_AGENT}
+        headers: dict[str, str] = {}
         if src.get("etag"):
             headers["If-None-Match"] = src["etag"]
         if src.get("last_modified"):
             headers["If-Modified-Since"] = src["last_modified"]
 
-        async with self._sem:
-            client = self._get_client()
-            try:
-                resp = await client.get(
-                    src["canonical_url"],
-                    headers=headers,
-                    timeout=self.per_request_timeout,
-                )
-            except (httpx.TimeoutException, httpx.HTTPError) as exc:
-                self.store.update_source_fetch(
-                    src["id"], attempted_at=as_of, success=False, error=str(exc)
-                )
-                return {
-                    "status": "stale" if src.get("last_success_at") else "unavailable",
-                    "warning": f"{src['publisher']} 접속 지연/오류로 기존 확인 정보를 표시합니다.",
-                }
+        try:
+            resp = await self._get(src["canonical_url"], headers=headers)
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            self.store.update_source_fetch(
+                src["id"], attempted_at=as_of, success=False, error=type(exc).__name__
+            )
+            return {
+                "status": "stale" if src.get("last_success_at") else "unavailable",
+                "warning": f"{src['publisher']} 접속 지연/오류로 기존 확인 정보를 표시합니다.",
+            }
 
         if resp.status_code == 304:
             self.store.update_source_fetch(
@@ -205,7 +268,7 @@ class Ingestor:
                 count, err = 0, None
         except Exception as exc:
             self.store.update_source_fetch(
-                src["id"], attempted_at=as_of, success=False, error=f"parse:{exc}"
+                src["id"], attempted_at=as_of, success=False, error=f"parse:{type(exc).__name__}"
             )
             return {
                 "status": "stale" if src.get("last_success_at") else "unavailable",
@@ -342,37 +405,6 @@ class Ingestor:
             ingested += 1
         return ingested, None
 
-    async def _check_kopis_optional(
-        self, artist: dict[str, Any], as_of: int
-    ) -> dict[str, Any]:
-        assert self.kopis_api_key is not None
-        dt = datetime.fromtimestamp(as_of, tz=timezone.utc)
-        stdate = dt.strftime("%Y%m%d")
-        eddate = datetime.fromtimestamp(as_of + 30 * 86400, tz=timezone.utc).strftime("%Y%m%d")
-        url = (
-            "https://kopis.or.kr/openApi/restful/pblprfr"
-            f"?service={quote(self.kopis_api_key)}&stdate={stdate}&eddate={eddate}"
-            f"&cpage=1&rows=5&shprfnm={quote(artist['official_name'])}"
-        )
-        client = self._get_client()
-        try:
-            resp = await client.get(url, timeout=self.per_request_timeout)
-        except (httpx.TimeoutException, httpx.HTTPError):
-            return {"status": "unavailable", "warning": "KOPIS 국내 공연 조회 지연으로 보조 조회를 건너뛰었습니다."}
-        if resp.status_code != 200:
-            return {"status": "unavailable", "warning": f"KOPIS 조회 실패(HTTP {resp.status_code})로 보조 조회를 건너뛰었습니다."}
-        try:
-            root = ET.fromstring(resp.text)
-            ret = root.find(".//returncode")
-            if ret is not None and ret.text and ret.text.strip() != "00":
-                return {
-                    "status": "unavailable",
-                    "warning": f"KOPIS 응답 오류(코드 {ret.text.strip()})로 국내 보조 조회를 제외했습니다.",
-                }
-        except Exception:
-            return {"status": "unavailable", "warning": "KOPIS XML 응답 파싱 실패로 보조 조회를 제외했습니다."}
-        return {"status": "live"}
-
     # ------------------------------------------------------------------
     # Generic J-POP Artist Resolution (Wikidata + iTunes JP)
     # ------------------------------------------------------------------
@@ -384,7 +416,7 @@ class Ingestor:
         Returns {"candidates": list[dict], "source_status": str, "warnings": list[str], "source_urls": list[str]}
         Raises StoreError("SOURCE_UNAVAILABLE", ...) when all external discovery sources fail.
         """
-        client = self._get_client()
+        validate_artist_lookup_query(query)
         warnings: list[str] = []
         source_urls: list[str] = []
 
@@ -393,44 +425,78 @@ class Ingestor:
         itunes_ok = False
         itunes_results: list[dict[str, Any]] = []
 
-        # 1. Wikidata wbsearchentities (ko -> ja/en fallback)
-        for lang in ("ko", "ja", "en"):
-            wd_search_url = (
-                "https://www.wikidata.org/w/api.php"
-                f"?action=wbsearchentities&search={quote(query)}&language={lang}&uselang=en&format=json&limit=5"
+        async def search_wikidata() -> None:
+            nonlocal wd_ok, wd_results
+            # 1. Wikidata wbsearchentities (ko -> ja/en fallback)
+            for lang in ("ko", "ja", "en"):
+                wd_search_url = (
+                    "https://www.wikidata.org/w/api.php"
+                    f"?action=wbsearchentities&search={quote(query, safe='')}&language={lang}&uselang=en&format=json&limit=5"
+                )
+                try:
+                    r = await self._get(wd_search_url)
+                    if r.status_code == 200:
+                        wd_ok = True
+                        data = r.json()
+                        hits = data.get("search", [])
+                        if hits:
+                            wd_results = hits
+                            break
+                    else:
+                        warnings.append(f"Wikidata 검색 응답 오류(HTTP {r.status_code})")
+                except (httpx.HTTPError, ValueError, AttributeError):
+                    warnings.append("Wikidata 검색 연결 지연/실패")
+                    break
+            await asyncio.gather(*(fetch_entity(hit) for hit in wd_results[:5]))
+
+        async def search_itunes() -> None:
+            nonlocal itunes_ok, itunes_results
+            # 2. Apple iTunes Search JP
+            it_url = (
+                "https://itunes.apple.com/search"
+                f"?term={quote(query, safe='')}&country=JP&entity=musicArtist&media=music&limit=5"
             )
             try:
-                r = await client.get(wd_search_url, timeout=self.per_request_timeout)
-                if r.status_code == 200:
-                    wd_ok = True
-                    data = r.json()
-                    hits = data.get("search", [])
-                    if hits:
-                        wd_results = hits
-                        break
+                ir = await self._get(it_url)
+                if ir.status_code == 200:
+                    itunes_ok = True
+                    idata = ir.json()
+                    itunes_results = idata.get("results", [])
                 else:
-                    warnings.append(f"Wikidata 검색 응답 오류(HTTP {r.status_code})")
-            except (httpx.TimeoutException, httpx.HTTPError, ValueError):
-                warnings.append("Wikidata 검색 연결 지연/실패")
-                break
+                    warnings.append(f"iTunes JP 검색 응답 오류(HTTP {ir.status_code})")
+            except (httpx.HTTPError, ValueError, AttributeError):
+                warnings.append("iTunes JP 검색 연결 지연/실패")
 
-        # 2. Apple iTunes Search JP
-        it_url = (
-            "https://itunes.apple.com/search"
-            f"?term={quote(query)}&country=JP&entity=musicArtist&media=music&limit=5"
-        )
+        entities: list[tuple[dict[str, Any], str, str, dict[str, Any]]] = []
+
+        async def fetch_entity(hit: dict[str, Any]) -> None:
+            qid = hit.get("id")
+            if not isinstance(qid, str) or not re.fullmatch(r"Q[0-9]+", qid) or qid in DISAMBIGUATION_QIDS:
+                return
+            desc = (hit.get("description") or "").casefold()
+            if "disambiguation" in desc or "동음이의" in desc:
+                return
+
+            entity_url = f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json"
+            ent = None
+            try:
+                er = await self._get(entity_url)
+                if er.status_code == 200:
+                    ent = er.json().get("entities", {}).get(qid)
+            except (httpx.HTTPError, ValueError, AttributeError):
+                warnings.append(f"Wikidata 상세({qid}) 조회 실패")
+                return
+
+            if ent:
+                entities.append((hit, qid, desc, ent))
+
         try:
-            ir = await client.get(it_url, timeout=self.per_request_timeout)
-            if ir.status_code == 200:
-                itunes_ok = True
-                idata = ir.json()
-                itunes_results = idata.get("results", [])
-            else:
-                warnings.append(f"iTunes JP 검색 응답 오류(HTTP {ir.status_code})")
-        except (httpx.TimeoutException, httpx.HTTPError, ValueError):
-            warnings.append("iTunes JP 검색 연결 지연/실패")
+            async with asyncio.timeout(2.8):
+                await asyncio.gather(search_wikidata(), search_itunes())
+        except TimeoutError:
+            warnings.append("외부 아티스트 검색의 응답 시간이 초과되었습니다.")
 
-        if not wd_ok and not itunes_ok:
+        if (not wd_ok or (wd_results and not entities)) and not itunes_ok:
             raise StoreError(
                 "SOURCE_UNAVAILABLE",
                 "외부 아티스트 식별 소스(Wikidata·iTunes JP)에 모두 연결하지 못했습니다.",
@@ -444,27 +510,8 @@ class Ingestor:
                 itunes_by_norm.setdefault(normalize_text(name), rec)
 
         candidates: list[dict[str, Any]] = []
-        for hit in wd_results[:5]:
-            qid = hit.get("id")
-            if not qid or qid in DISAMBIGUATION_QIDS:
-                continue
-            desc = (hit.get("description") or "").casefold()
-            if "disambiguation" in desc or "동음이의" in desc:
-                continue
-
-            entity_url = f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json"
-            ent = None
-            try:
-                er = await client.get(entity_url, timeout=self.per_request_timeout)
-                if er.status_code == 200:
-                    ent = er.json().get("entities", {}).get(qid)
-            except (httpx.TimeoutException, httpx.HTTPError, ValueError):
-                warnings.append(f"Wikidata 상세({qid}) 조회 실패")
-                continue
-
-            if not ent:
-                continue
-
+        order = {hit["id"]: index for index, hit in enumerate(wd_results[:5]) if "id" in hit}
+        for hit, qid, desc, ent in sorted(entities, key=lambda row: order[row[1]]):
             claims = ent.get("claims", {})
             # Skip Wikimedia disambiguation items (P31 -> Q4167410)
             p31_ids = {

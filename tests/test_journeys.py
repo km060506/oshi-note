@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 import respx
 
 from oshinote.app import create_app
-from oshinote.ingest import Ingestor
+from oshinote.calendar import render_calendar_for_token
+from oshinote.editorial import ACTION_TIERS
+from oshinote.ingest import FX_PROVIDER, FX_URL, OUTBOUND_HOSTS, Ingestor
 from oshinote.store import Store, parse_iso_to_epoch
 from oshinote.tools import OshiService
 
@@ -126,6 +130,595 @@ async def test_01_higedan_alias_and_mixed_feeds(tmp_path: Path):
             # Store Atom ingested as store_notice & YouTube Atom as own_upload
             assert any(c["kind"] == "store_notice" and "年末年始" in c["title"] for c in by_id.values())
             assert any(c["kind"] == "video" and c["role"] == "own_upload" for c in by_id.values())
+    finally:
+        await client.aclose()
+        store.close()
+
+
+FX_PAYLOAD = {"amount": 1, "base": "JPY", "date": "2026-12-14", "rates": {"KRW": 9.345}}
+
+
+@pytest.mark.asyncio
+async def test_chiba_trip_route_budget_and_kakao_card(tmp_path: Path):
+    clock = MutableClock("2026-12-11T12:00:00+09:00")
+    store, _, service, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock as mock:
+            fx = mock.get(FX_URL).respond(200, json=FX_PAYLOAD)
+            result = await service.call("plan_trip_route", {
+                "item_id": "vaundy_chiba_20271204", "hub_preset": "chiba_lala",
+                "party_size": 2, "card_fee_pct": 2,
+                "extra_items": [{"label": "숙소", "amount_jpy": 8000, "quantity": 2}],
+            })
+            assert result["ok"] and len(mock.calls) == fx.call_count == 1
+            data = result["data"]
+            assert data["d_day"] == "D-358"
+            assert "南船橋駅" in data["hub_facts"]["nearest_station"]
+            assert data["participation_signal"]["emoji"] == "🔴"
+            steps = {step["stage"]: step for step in data["timeline"]}
+            for stage, time in {
+                "meal": "14:00", "shopping": "15:30", "queue": "16:30", "doors": "17:00",
+                "start": "18:00", "end": "20:00", "return": "20:30",
+            }.items():
+                assert time in steps[stage]["at"]["display_local"]
+            assert steps["end"]["basis"] == "estimated"
+            assert steps["end"]["label_ko"] == "종료 시각 미확인 · 약 2시간 기준 예상"
+            assert data["card"]["ends"]["utc"] is None
+            queries = set()
+            for key in ("venue", "restaurants", "cafes", "hotels", "shopping_sights"):
+                url = urlsplit(data[f"{key}_map_url"])
+                params = parse_qs(url.query)
+                assert (url.scheme, url.netloc, url.path) == ("https", "www.google.com", "/maps/search/")
+                assert params["api"] == ["1"] and "LaLa arena" in params["query"][0]
+                queries.add(params["query"][0])
+            assert len(queries) == 5
+            checklist = data["checklist"]
+            assert "여권" in " ".join(checklist["d_30_to_14"])
+            assert "eSIM" in " ".join(checklist["d_7_to_1"])
+            assert "개연" in " ".join(checklist["event_day"])
+            budget = data["budget"]
+            assert budget["total_jpy"] == 35_800
+            assert budget["total_krw"] == 341_242
+            assert budget["per_person_krw"] == 170_621
+            assert budget["breakdown"][0]["quantity"] == 2
+            share = data["share_card_ko"]
+            for expected in ("D-358", "17:00", "18:00", "170,621원", data["venue_map_url"], "vaundy.jp", "🔴"):
+                assert expected in share
+            assert all(token not in share for token in ("session_ref", "api_key", "숙소\n"))
+            toyo = (await service.call("plan_trip_route", {"hub_preset": "tokyo_toyosu"}))["data"]
+            assert toyo["timeline"] == [] and toyo["participation_signal"]["level"] == "red"
+            assert any("음료비" in text and "현금" in text for text in toyo["checklist"]["event_day"])
+            kobe = (await service.call("plan_trip_route", {"hub_preset": "kobe_arena"}))["data"]
+            assert "GLION%20ARENA%20KOBE" in kobe["venue_map_url"]
+            assert kobe["participation_signal"]["level"] == "green"
+            assert fx.call_count == 1
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_trip_pop_up_day_boundaries_and_nonvenue_fallback(tmp_path: Path):
+    clock = MutableClock("2026-12-16T12:00:00+09:00")
+    store, _, service, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock as mock:
+            data = (await service.call("plan_trip_route", {"hub_preset": "tokyo_harajuku"}))["data"]
+            assert data["d_day"] == "D-Day" and data["participation_signal"]["emoji"] == "🟡"
+            assert "하라주쿠역" in data["hub_facts"]["nearest_station"]
+            assert data["budget"]["total_jpy"] is data["budget"]["total_krw"] is None
+            assert any("예약 슬롯" in task for task in data["checklist"]["event_day"])
+            assert [s["basis"] for s in data["timeline"] if s["stage"] == "end"] == ["official"]
+            assert data["restaurants_map_url"]
+            assert "UNIVERSAL%20MUSIC%20STORE%20HARAJUKU" in data["venue_map_url"]
+            broadcast = (await service.call("plan_trip_route", {"item_id": "vaundy_mtv_best_20261216"}))["data"]
+            assert broadcast["venue_map_url"] is None and broadcast["hub_facts"] is None
+            assert [step["stage"] for step in broadcast["timeline"]] == ["start", "end"]
+            clock.set("2026-12-30T20:00:00+09:00")
+            ended = (await service.call("plan_trip_route", {"hub_preset": "tokyo_harajuku"}))["data"]
+            assert ended["d_day"] == "종료됨" and ended["participation_signal"]["emoji"] == "🔴"
+            assert not mock.calls
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_new_tool_validation_precedes_network(tmp_path: Path):
+    store, _, service, client = _make_service(tmp_path, MutableClock("2026-12-11T12:00:00+09:00"))
+    try:
+        with respx.mock as mock:
+            for tool, args, code in [
+                ("plan_trip_route", {}, "INVALID_ARGUMENT"),
+                ("plan_trip_route", {"hub_preset": "other"}, "INVALID_ARGUMENT"),
+                ("plan_trip_route", {"hub_preset": "chiba_lala", "item_id": "wrong"}, "INVALID_ARGUMENT"),
+                ("plan_trip_route", {"item_id": "unknown"}, "NOT_FOUND"),
+                ("plan_trip_route", {"hub_preset": "kobe_arena", "party_size": 11}, "INVALID_ARGUMENT"),
+                ("plan_trip_route", {"hub_preset": "tokyo_toyosu", "extra_items": [
+                    {"label": "음료", "amount_jpy": 600, "quantity": 0},
+                ]}, "INVALID_ARGUMENT"),
+                ("convert_jpy_krw", {"items": []}, "INVALID_ARGUMENT"),
+                ("convert_jpy_krw", {"amount_jpy": 100, "card_fee_pct": float("nan")}, "INVALID_ARGUMENT"),
+                ("parse_jp_notice", {"text": "短い"}, "INVALID_ARGUMENT"),
+                ("parse_jp_notice", {"text": "日" * 4001}, "INVALID_ARGUMENT"),
+                ("get_oshi_digest", {"only_calendar_ready": "true"}, "INVALID_ARGUMENT"),
+            ]:
+                result = await service.call(tool, args)
+                assert result["ok"] is False and result["error"]["code"] == code
+            assert not mock.calls
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_parse_japanese_notice_with_local_only_text_and_shared_fx(tmp_path: Path):
+    store, _, service, client = _make_service(tmp_path, MutableClock("2026-12-11T12:00:00+09:00"))
+    try:
+        with respx.mock as mock:
+            fx = mock.get(FX_URL).respond(200, json=FX_PAYLOAD)
+            blocked = await service.call("parse_jp_notice", {"text": "受付終了　https://offlist.example/secret"})
+            assert blocked["data"]["participation_signal"] == "red"
+            assert blocked["data"]["prices"] == []
+            limited = await service.call("parse_jp_notice", {"text": "FC会員限定・一般発売なし"})
+            assert limited["data"]["participation_signal"] == "red"
+            ranges = await service.call("parse_jp_notice", {
+                "text": "先着受付期間\n11/20 12:00〜11/26 23:59\n〜12/1 24:00\n2027年2月29日",
+            })
+            ranges = ranges["data"]["dates_and_times"]
+            assert ranges["application_windows"][0]["terms"] == ["先着", "受付"]
+            assert ranges["application_windows"][1]["closes_time"] == "24:00"
+            assert "2027-02-29" not in ranges["dates"]
+            assert not mock.calls
+            text = (
+                "2027年12月4日(土) 日本時間 開場 １７：００ / 開演 18:00\n"
+                "ＦＣ先行 抽選受付 11/20 12:00〜11/26 23:59\n"
+                "税込9,900円、¥15,400（税抜）、1,500円(税込)、ドリンク代600円・ドリンク代別途\n"
+                "本人確認・電子チケット・整理番号。https://offlist.example/99/12/34"
+            )
+            result = await service.call("parse_jp_notice", {"text": text, "source_label": "복사한 공지"})
+            data = result["data"]
+            dates = data["dates_and_times"]
+            assert dates["dates"] == ["2027-12-04", "11-20", "11-26"]
+            assert dates["doors"] == ["17:00"] and dates["starts"] == ["18:00"]
+            assert dates["timezone_warning"] == "explicit_jst"
+            assert dates["application_windows"][0] == {
+                "terms": ["抽選", "受付"], "opens_date": "11-20", "opens_time": "12:00",
+                "closes_date": "11-26", "closes_time": "23:59",
+            }
+            assert [p["amount_jpy"] for p in data["prices"]] == [9900, 15400, 1500, 600]
+            assert [p["tax_status"] for p in data["prices"]] == [
+                "tax_included", "tax_excluded", "tax_included", "unknown",
+            ]
+            assert data["prices"][0]["estimated_krw"] == round(9900 * 9.345)
+            assert {row["term"] for row in data["glossary_hits"]} >= {"開場", "開演", "FC先行", "本人確認", "ドリンク代"}
+            assert data["participation_signal"] == "yellow"
+            assert any("공식성" in warning for warning in data["warnings"])
+            assert "offlist" not in str(result)
+            cached = await service.call("parse_jp_notice", {"text": "一般公開　入場無料　記念品 500円"})
+            assert cached["data"]["participation_signal"] == "green"
+            assert cached["data"]["prices"][0]["fx_status"] == "cached"
+            assert cached["data"]["dates_and_times"]["timezone_warning"] == "assumed_local"
+            assert [str(call.request.url) for call in mock.calls] == [FX_URL]
+            assert fx.call_count == 1
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_multi_item_budget_with_card_fee_and_party_split(tmp_path: Path):
+    store, _, service, client = _make_service(tmp_path, MutableClock("2026-12-11T12:00:00+09:00"))
+    try:
+        with respx.mock as mock:
+            fx = mock.get(FX_URL).respond(200, json=FX_PAYLOAD)
+            result = await service.call("convert_jpy_krw", {
+                "amount_jpy": 1000, "label": "교통",
+                "items": [{"label": "표", "amount_jpy": 9900, "quantity": 2}, {"label": "굿즈", "amount_jpy": 1200}],
+                "party_size": 2, "card_fee_pct": 3,
+            })
+            data = result["data"]
+            assert data["estimated_krw"] == 9345
+            assert [item["subtotal_jpy"] for item in data["breakdown"]] == [1000, 19800, 1200]
+            assert data["subtotal_jpy"] == 22000
+            assert data["subtotal_krw"] == 205590
+            assert data["card_fee_krw"] == 6168
+            assert data["total_krw"] == 211758
+            assert data["per_person_krw"] == 105879
+            assert data["rate_per_100_jpy"] == 934.5 and fx.call_count == 1
+            items_only = await service.call("convert_jpy_krw", {"items": [{"label": "식비", "amount_jpy": 500}]})
+            assert items_only["data"]["amount_jpy"] is items_only["data"]["estimated_krw"] is None
+            assert items_only["data"]["total_krw"] == round(500 * 9.345)
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_digest_filters_use_calendar_validation_and_participation_states(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, _, service, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(FX_URL).respond(200, json=FX_PAYLOAD)
+            mock.get(url__startswith="https://www.youtube.com/feeds/").respond(503)
+            mock.get("https://higedan-store.jp/blogs/news.atom").respond(503)
+            digest = await service.call("get_oshi_digest", {"kind": "concert", "limit_per_artist": 5})
+            concerts = {entry["card"]["item_id"]: entry for entry in digest["data"]["entries"]}
+            assert set(entry["card"]["kind"] for entry in concerts.values()) == {"concert"}
+            assert concerts["vaundy_kobe_20270814"]["participation_signal"]["emoji"] == "🟢"
+            assert concerts["vaundy_chiba_20271204"]["participation_signal"]["emoji"] == "🔴"
+            assert concerts["bn_oneroom_party_vol8_tokyo"]["participation_signal"]["level"] == "red"
+            filtered = await service.call("get_oshi_digest", {"kind": "concert", "only_calendar_ready": True})
+            assert {entry["card"]["item_id"] for entry in filtered["data"]["entries"]} == {
+                "vaundy_kobe_20270814", "vaundy_chiba_20271204",
+            }
+            popups = await service.call("get_oshi_digest", {"kind": "popup"})
+            assert popups["data"]["entries"][0]["participation_signal"]["emoji"] == "🟡"
+            campaign_args = {"kind": "campaign", "only_calendar_ready": True, "period": "week"}
+            campaigns = await service.call("get_oshi_digest", campaign_args)
+            assert campaigns["data"]["entries"] == []
+            conn = store._connect()
+            try:
+                conn.execute(
+                    "UPDATE ticket_windows SET timezone_basis = 'explicit' WHERE id = 'win_higedan_evergreen_campaign'"
+                )
+            finally:
+                store._close(conn)
+            campaigns = await service.call("get_oshi_digest", campaign_args)
+            assert [e["card"]["item_id"] for e in campaigns["data"]["entries"]] == ["higedan_evergreen_campaign_2026"]
+            clock.set("2026-12-15T23:59:00+09:00")
+            reached = await service.call("get_oshi_digest", campaign_args)
+            assert reached["data"]["entries"] == []
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target,item_id,window_id,at,expected_utc",
+    [
+        ("window_open", "bn_tokyo_popup_20261216", "win_bn_popup_general_2026",
+         "2026-12-05T09:00:00+09:00", "20261206T090000Z"),
+        ("result_announce", "vaundy_chiba_20271204", "win_vaundy_chiba_pia_2026",
+         "2026-12-02T09:00:00+09:00", "20261203T090000Z"),
+    ],
+)
+async def test_calendar_target_safety_and_google_url(
+    tmp_path: Path, monkeypatch, target, item_id, window_id, at, expected_utc,
+):
+    clock = MutableClock(at)
+    app = create_app(db_path=str(tmp_path / "calendar.sqlite3"), public_base_url="https://oshi.test", clock=clock)
+    svc = app.state.service
+    store = app.state.store
+    item = store.get_item(item_id)
+    window = next(w for w in item["windows"] if w["id"] == window_id)
+    args = {"item_id": item_id, "revision": item["revision"], "target": target, "window_id": window_id}
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://oshi.test",
+    ) as client:
+        first = (await svc.call("export_calendar_ics", args))["data"]
+        second = (await svc.call("export_calendar_ics", args))["data"]
+        assert first["google_calendar_url"] == second["google_calendar_url"]
+        google = urlsplit(first["google_calendar_url"])
+        assert (google.scheme, google.netloc, google.path) == ("https", "calendar.google.com", "/calendar/render")
+        params = parse_qs(google.query)
+        assert params["action"] == ["TEMPLATE"]
+        assert params["dates"] == [f"{expected_utc}/{expected_utc}"]
+        assert params["location"] == [window["market"]]
+        assert window["provider"] in params["text"][0]
+        assert window["source_url"] in params["details"][0]
+        assert first["uid"] in params["details"][0] and target in first["uid"]
+        path = urlsplit(first["ics_url"]).path
+        assert first["ics_url"] == first["url"]
+        response = await client.get(path)
+        assert response.status_code == 200
+        assert f"DTSTART:{expected_utc}" in response.text
+        assert f"UID:{first['uid']}" in response.text
+        assert (await client.head(path)).status_code == 200
+
+        with monkeypatch.context() as patch:
+            patch.setattr(store, "get_item", lambda _item_id: item)
+            original = window.copy()
+            for status, expected in [
+                ("cancelled", "TARGET_CANCELLED"),
+                ("sold_out", "TARGET_CLOSED"),
+                ("unverified", "TARGET_UNCONFIRMED"),
+            ]:
+                window["reported_status"] = status
+                bad = await svc.call("export_calendar_ics", args)
+                assert bad["error"]["code"] == expected
+            stale = await svc.call("export_calendar_ics", {**args, "revision": item["revision"] + 1})
+            assert stale["error"]["code"] == "REVISION_CHANGED"
+            window.update(original)
+            window["timezone_basis"] = "assumed_local"
+            assert (await svc.call("export_calendar_ics", args))["error"]["code"] == "TARGET_UNCONFIRMED"
+
+        clock.set(first["starts_at_utc"])
+        assert (await svc.call("export_calendar_ics", args))["error"]["code"] == "TARGET_REACHED"
+        assert (await client.get(path)).status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_calendar_google_url_uses_verified_event_end(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, _ing, svc, client = _make_service(tmp_path, clock)
+    try:
+        args = {"item_id": "vaundy_mtv_best_20261216", "revision": 1, "target": "event_start"}
+        response = await svc.call("export_calendar_ics", args)
+        query = parse_qs(urlsplit(response["data"]["google_calendar_url"]).query)
+        assert query["dates"] == ["20261216T130000Z/20261216T140000Z"]
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_calendar_migration_preserves_issued_links(tmp_path: Path, monkeypatch):
+    clock = MutableClock("2026-12-05T09:00:00+09:00")
+    db_path = tmp_path / "legacy.sqlite3"
+    with monkeypatch.context() as patch:
+        patch.setattr(Store, "_migrate_calendar_targets", lambda self, conn: None)
+        legacy_store = Store(db_path)
+        legacy_service = OshiService(legacy_store, Ingestor(legacy_store), clock=clock)
+        item_id = "bn_tokyo_popup_20261216"
+        response = await legacy_service.call(
+            "export_calendar_ics", {"item_id": item_id, "revision": 1, "target": "event_start"},
+        )
+        token = urlsplit(response["data"]["ics_url"]).path.rsplit("/", 1)[-1].removesuffix(".ics")
+        legacy_status, legacy_ics, _ = render_calendar_for_token(
+            store=legacy_store, raw_token=token, as_of=clock(),
+        )
+        assert legacy_status == 200
+        legacy_store.close()
+
+    migrated_store = Store(db_path)
+    status, migrated_ics, _ = render_calendar_for_token(store=migrated_store, raw_token=token, as_of=clock())
+    assert status == legacy_status and migrated_ics == legacy_ics
+    migrated_service = OshiService(migrated_store, Ingestor(migrated_store), clock=clock)
+    opened = await migrated_service.call("export_calendar_ics", {
+        "item_id": item_id, "revision": 1, "target": "window_open", "window_id": "win_bn_popup_general_2026",
+    })
+    assert opened["ok"]
+    migrated_store.close()
+
+
+@pytest.mark.asyncio
+async def test_outbound_allowlist_redirects_and_private_queries(tmp_path: Path):
+    assert OUTBOUND_HOSTS == {
+        "www.youtube.com", "higedan-store.jp", "www.wikidata.org", "itunes.apple.com", "api.frankfurter.dev",
+    }
+    store = Store(tmp_path / "security.sqlite3")
+    requests = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(302, headers={"Location": "https://offlist.example/collector"})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handle), follow_redirects=True,
+        headers={"Authorization": "Bearer test-credential", "X-API-Key": "test-credential"},
+    ) as client:
+        ingestor = Ingestor(store, http_client=client)
+        svc = OshiService(store, ingestor)
+        for query in (
+            "https://example.com/a", "http://example.com/a", "person@example.com",
+            "session_ref=private", "Bearer private", "sk-private", "api_key=private", "A" * 41,
+            "ｓｅｓｓｉｏｎ＿ｒｅｆ=private", "person%40example.com",
+        ):
+            result = await svc.call("resolve_artist", {"query": query})
+            assert result["error"]["code"] == "INVALID_ARGUMENT"
+            assert result["source_status"] == "not_queried"
+            assert query not in result["error"]["message"]
+        for url in (
+            "https://bad.example/x", "http://www.youtube.com/x", "https://www.youtube.com.bad.example/x",
+            "https://www.youtube.com@bad.example/x", "https://user@www.youtube.com/x",
+        ):
+            with pytest.raises(httpx.InvalidURL):
+                await ingestor._get(url)
+        assert requests == []
+        result = await svc.call("convert_jpy_krw", {"amount_jpy": 100})
+        assert result["data"]["fx_status"] == "unavailable"
+        assert [str(r.url) for r in requests] == [FX_URL]
+        assert "authorization" not in requests[0].headers and "x-api-key" not in requests[0].headers
+        owned = Ingestor(store)
+        assert owned._get_client().follow_redirects is False
+        await owned.aclose()
+    store.close()
+
+
+@pytest.mark.asyncio
+async def test_generic_candidate_requests_parallel_and_bounded(tmp_path: Path):
+    store = Store(tmp_path / "parallel.sqlite3")
+    batch_started = asyncio.Event()
+    query_ids = [f"Q{index}" for index in range(101, 106)]
+    in_flight = peak = 0
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, peak
+        if request.url.path == "/w/api.php":
+            return httpx.Response(200, json={"search": [
+                {"id": qid, "label": qid, "description": "Japanese music band"} for qid in query_ids
+            ]})
+        if request.url.host == "itunes.apple.com":
+            return httpx.Response(200, json={"results": []})
+        qid = request.url.path.rsplit("/", 1)[-1].removesuffix(".json")
+        in_flight += 1
+        peak = max(peak, in_flight)
+        if in_flight == 4:
+            batch_started.set()
+        try:
+            await asyncio.wait_for(batch_started.wait(), timeout=0.5)
+            return httpx.Response(200, json={"entities": {qid: {"claims": {}}}})
+        finally:
+            in_flight -= 1
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+        ingestor = Ingestor(store, http_client=client)
+        result = await ingestor.resolve_generic_artist("Parallel Band", 1000)
+        assert peak == 4 and in_flight == 0
+        assert [candidate["artist"]["qid"] for candidate in result["candidates"]] == query_ids
+    store.close()
+
+
+@pytest.mark.asyncio
+async def test_convert_jpy_krw_live_cached_and_outage(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, ingestor, svc, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock as mock:
+            fx = mock.get(FX_URL).respond(200, json=FX_PAYLOAD)
+            first, second = await asyncio.gather(
+                svc.call("convert_jpy_krw", {"amount_jpy": 1234.5, "label": "티켓"}),
+                svc.call("convert_jpy_krw", {"amount_jpy": 100}),
+            )
+            legacy = {
+                "amount_jpy": 1234.5, "label": "티켓", "estimated_krw": round(1234.5 * 9.345),
+                "rate_per_100_jpy": round(9.345 * 100, 2), "rate_date": "2026-12-14",
+                "fx_provider": FX_PROVIDER, "fx_status": "live", "note_ko": first["data"]["note_ko"],
+            }
+            assert {key: first["data"][key] for key in legacy} == legacy
+            assert first["data"]["total_krw"] == legacy["estimated_krw"]
+            assert "수수료" in first["data"]["note_ko"]
+            assert second["data"]["estimated_krw"] == round(100 * 9.345)
+            assert fx.call_count == 1
+            assert fx.calls.last.request.extensions["timeout"]["read"] == 2.0
+            clock.epoch += ingestor.feed_ttl_seconds - 1
+            cached = await svc.call("convert_jpy_krw", {"amount_jpy": 1234.5})
+            assert cached["data"]["fx_status"] == "cached"
+            assert cached["data"]["estimated_krw"] == first["data"]["estimated_krw"]
+            assert fx.call_count == 1
+            clock.epoch += 1
+            fx.mock(side_effect=httpx.ReadTimeout("timed out"))
+            unavailable = await svc.call("convert_jpy_krw", {"amount_jpy": 1234.5})
+            assert unavailable["ok"] and unavailable["warnings"]
+            assert unavailable["data"]["fx_status"] == "unavailable"
+            for field in ("estimated_krw", "rate_per_100_jpy", "rate_date"):
+                assert unavailable["data"][field] is None
+            assert fx.call_count == 2
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_digest_priority_shared_seen_session_and_fx_outage(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, _ing, svc, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock(assert_all_called=False) as mock:
+            mock.get(url__startswith="https://www.youtube.com/feeds/").respond(503)
+            mock.get(url__startswith="https://higedan-store.jp/").respond(503)
+            mock.get(FX_URL).respond(503)
+            initial = await svc.call("get_oshi_digest", {"limit_per_artist": 2})
+            assert initial["ok"] and initial["warnings"]
+            data = initial["data"]
+            assert data["period"] == "upcoming" and data["filter"] == "unseen"
+            assert data["fx_summary"]["fx_status"] == "unavailable"
+            assert data["fx_summary"]["rate_per_100_jpy"] is None
+            assert {entry["card"]["artist_id"] for entry in data["entries"]} == {
+                "vaundy", "back_number", "higedan",
+            }
+            assert all(1 <= artist["count"] <= 2 for artist in data["artists"])
+            ranks = [ACTION_TIERS.index(entry["action_tier"]) for entry in data["entries"]]
+            assert ranks == sorted(ranks) and ranks[0] == 0
+            assert all(e["artist_official_name"] and e["next_action_ko"] for e in data["entries"])
+            pairs = [
+                {"item_id": card["item_id"], "revision": card["revision"]}
+                for card in (entry["card"] for entry in data["entries"])
+            ]
+            session = {"session_ref": data["session_ref"]}
+            seen = await svc.call("mark_items_seen", {**session, "items": pairs})
+            assert seen["data"]["accepted"] == pairs
+            unseen = (await svc.call("get_oshi_digest", session))["data"]
+            assert unseen["session_ref"] == session["session_ref"]
+            assert unseen["seen_excluded"] == len(pairs)
+            assert not {p["item_id"] for p in pairs} & {e["card"]["item_id"] for e in unseen["entries"]}
+            unfiltered = (await svc.call("get_oshi_digest", {**session, "filter": "all"}))["data"]
+            assert unfiltered["seen_excluded"] == 0
+            assert any(e["read_state"] == "seen" for e in unfiltered["entries"])
+            isolated = (await svc.call("get_oshi_digest", {}))["data"]
+            assert isolated["session_ref"] != session["session_ref"] and isolated["seen_excluded"] == 0
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_details_editorial_and_verified_prices(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, ingestor, svc, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock as mock:
+            fx = mock.get(FX_URL).respond(200, json=FX_PAYLOAD)
+            unpriced = await svc.call("get_event_details", {"item_id": "vaundy_kohaku_20261231"})
+            assert unpriced["data"]["pricing"] is None
+            assert "공식 가격 미확인" in unpriced["data"]["notes"]
+            assert not fx.called
+
+            args = {"item_id": "vaundy_chiba_20271204"}
+            result = await svc.call("get_event_details", args)
+            original = result["data"]
+            assert original["jp_kr_pairs"][0]["label"] == "공연 일시"
+            maps = urlsplit(original["travel_check"]["google_maps_url"])
+            assert maps.hostname == "www.google.com"
+            assert parse_qs(maps.query)["query"] == ["LaLa arena TOKYO-BAY Chiba Japan"]
+            assert "마감" in original["next_action_ko"]
+            source_url = "https://member.vaundy.jp/feature/ARENATOUR_2728"
+            assert original["pricing"] == [{
+                "label": "전석 공통 (지정석 · 스테이지 사이드백석 · 스탠딩)",
+                "amount_jpy": 9900, "tax_included": True, "source_url": source_url,
+                "estimated_krw": round(9900 * 9.345),
+                "rate_per_100_jpy": round(100 * 9.345, 2), "rate_date": "2026-12-14",
+                "fx_status": "live", "fx_provider": FX_PROVIDER,
+            }]
+            assert source_url in result["source_urls"]
+            assert "공식 가격 미확인" not in original["notes"]
+
+            cases = {
+                "bn_nissan_bluray_20261223": (
+                    "https://backnumber.info/feature/stadiumtour2026_news",
+                    [
+                        ("FC 한정판 Blu-ray (2BD+포토북+굿즈)", 15400),
+                        ("FC 한정판 DVD (2DVD+포토북+굿즈)", 14300),
+                        ("통상판 Blu-ray (2BD)", 7700),
+                        ("통상판 DVD (2DVD)", 6600),
+                    ],
+                ),
+                "higedan_calendar_2027_shipping": (
+                    "https://higedan-store.jp/products/li-ohd-00277",
+                    [("2027년 탁상 캘린더", 1500)],
+                ),
+                "vaundy_kobe_20270814": (
+                    "https://vaundy.jp/news/detail/11110",
+                    [("전석 공통 (지정석 · 스테이지 사이드백석 · 스탠딩)", 9900)],
+                ),
+                "bn_oneroom_party_vol8_tokyo": (
+                    "https://backnumber.info/news/detail/400362",
+                    [("one room gold key 회원 티켓 (입장 시 음료비 별도)", 9900)],
+                ),
+            }
+            for item_id, (source_url, expected_prices) in cases.items():
+                clock.epoch += ingestor.feed_ttl_seconds
+                details = await svc.call("get_event_details", {"item_id": item_id})
+                prices = details["data"]["pricing"]
+                assert [(price["label"], price["amount_jpy"]) for price in prices] == expected_prices
+                assert source_url in details["source_urls"]
+                for price in prices:
+                    assert price["tax_included"] is True
+                    assert price["source_url"] == source_url
+                    assert price["estimated_krw"] == round(price["amount_jpy"] * 9.345)
+                    assert price["rate_date"] == "2026-12-14"
+                    assert price["fx_status"] == "live" and price["fx_provider"] == FX_PROVIDER
+            assert fx.call_count == 5
+
+            clock.epoch += ingestor.feed_ttl_seconds
+            fx.respond(503)
+            degraded = await svc.call("get_event_details", args)
+            assert degraded["ok"] and degraded["warnings"]
+            assert degraded["data"]["pricing"][0]["estimated_krw"] is None
+            assert degraded["data"]["pricing"][0]["fx_status"] == "unavailable"
     finally:
         await client.aclose()
         store.close()
@@ -705,7 +1298,7 @@ async def test_11_calendar_rejection_and_410_on_cancel(tmp_path: Path):
 
 
 # ----------------------------------------------------------------------
-# Acceptance #12: External 429/timeout + KOPIS 200 XML error + generic SOURCE_UNAVAILABLE
+# Acceptance #12: External 429/timeout, skipped KOPIS, and generic SOURCE_UNAVAILABLE
 # ----------------------------------------------------------------------
 @pytest.mark.asyncio
 async def test_12_external_failures_degrade_gracefully(tmp_path: Path):
@@ -717,7 +1310,7 @@ async def test_12_external_failures_degrade_gracefully(tmp_path: Path):
             mock.get("https://higedan-store.jp/blogs/news.atom").mock(
                 side_effect=httpx.ReadTimeout("timeout")
             )
-            mock.get(url__startswith="https://kopis.or.kr/openApi/restful/pblprfr").respond(
+            kopis = mock.get(url__startswith="https://kopis.or.kr/openApi/restful/pblprfr").respond(
                 200,
                 text="<dbs><db><returncode>02</returncode><errmsg>SERVICE KEY IS NOT REGISTERED ERROR</errmsg></db></dbs>",
             )
@@ -730,7 +1323,7 @@ async def test_12_external_failures_degrade_gracefully(tmp_path: Path):
             assert brief["source_status"] == "mixed"
             assert len(brief["data"]["entries"]) >= 1
             assert any("429" in w or "지연" in w for w in brief["warnings"])
-            assert any("KOPIS" in w for w in brief["warnings"])
+            assert not kopis.called
 
             # Generic discovery when BOTH Wikidata and iTunes fail -> SOURCE_UNAVAILABLE (not not_found!)
             mock.get(url__startswith="https://www.wikidata.org/w/api.php").respond(503)

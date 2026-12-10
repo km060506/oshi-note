@@ -140,6 +140,7 @@ class Store:
             conn = self._connect()
             try:
                 conn.executescript(sql)
+                self._migrate_calendar_targets(conn)
                 row = conn.execute(
                     "SELECT value FROM schema_meta WHERE key = 'seed_version'"
                 ).fetchone()
@@ -148,6 +149,26 @@ class Store:
                 self._apply_seed(conn, seed)
             finally:
                 self._close(conn)
+
+    def _migrate_calendar_targets(self, conn: sqlite3.Connection) -> None:
+        # Serialize the schema check with the migration across server processes.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            table = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'calendar_links'"
+            ).fetchone()["sql"]
+            old_targets = "('event_start', 'window_close')"
+            if old_targets in table:
+                new_targets = "('event_start', 'window_close', 'window_open', 'result_announce')"
+                conn.execute("ALTER TABLE calendar_links RENAME TO calendar_links_old")
+                conn.execute(table.replace(old_targets, new_targets))
+                conn.execute("INSERT INTO calendar_links SELECT * FROM calendar_links_old")
+                conn.execute("DROP TABLE calendar_links_old")
+                conn.execute("CREATE INDEX idx_calendar_links_item ON calendar_links(item_id)")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
 
     def _apply_seed(self, conn: sqlite3.Connection, seed: dict[str, Any]) -> None:
         verified_on = seed["verified_on"]
@@ -1181,7 +1202,7 @@ class Store:
             if item_id in dedup and dedup[item_id] != rev:
                 raise StoreError(
                     "INVALID_ARGUMENT",
-                    f"동일 항목({item_id})에 서로 다른 판본을 함께 요청할 수 없습니다.",
+                    "동일 항목에 서로 다른 판본을 함께 요청할 수 없습니다.",
                 )
             dedup[item_id] = rev
 
@@ -1200,7 +1221,7 @@ class Store:
                     if not pres:
                         raise StoreError(
                             "NOT_PRESENTED",
-                            f"현재 세션에서 제시되지 않은 항목 또는 판본({item_id} r{rev})은 읽음 처리할 수 없습니다.",
+                            "현재 세션에서 제시되지 않은 항목 또는 판본은 읽음 처리할 수 없습니다.",
                         )
                 accepted: list[dict[str, Any]] = []
                 for item_id, rev in dedup.items():

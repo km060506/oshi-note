@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hmac
 import json
+import logging
 import os
 from collections.abc import AsyncIterator, Callable
 from typing import Any
@@ -24,6 +25,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import Receive, Scope, Send
 
+from oshinote import __version__
 from oshinote.calendar import render_calendar_for_token
 from oshinote.demo_ui import DEMO_HTML
 from oshinote.editorial import (
@@ -37,8 +39,29 @@ from oshinote.store import Store
 from oshinote.tools import TOOL_MAP, TOOLS, OshiService
 
 
+class _PrivateTransportLogFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == "uvicorn.access":
+            args = record.args
+            return not (
+                isinstance(args, tuple) and len(args) >= 3
+                and (str(args[2]).startswith("/calendar/") or "?" in str(args[2]))
+            )
+        message = str(record.msg)
+        # The SDK's debug message can contain entire tool arguments, including session receipts.
+        if record.levelno <= logging.DEBUG:
+            return False
+        return not any(text in message.lower() for text in (
+            "session id", "terminating session:", "idle timeout", "received exception from stream",
+            "not listed, no validation",
+        )) and not (message.startswith("Session ") and message.endswith(" crashed"))
+
+
+_PRIVATE_TRANSPORT_LOG_FILTER = _PrivateTransportLogFilter()
+
+
 def _build_mcp_server(service: OshiService) -> Server:
-    server = Server("Oshi Note")
+    server = Server("Oshi Note", version=__version__)
 
     @server.list_tools()
     async def handle_list_tools() -> list[types.Tool]:
@@ -59,19 +82,19 @@ def _build_mcp_server(service: OshiService) -> Server:
             raise McpError(
                 types.ErrorData(
                     code=types.INVALID_PARAMS,
-                    message=f"Unknown tool: {name}",
+                    message="Unknown tool.",
                 )
             )
         args = arguments or {}
         try:
             jsonschema.validate(instance=args, schema=tool_def["inputSchema"])
-        except jsonschema.ValidationError as exc:
+        except jsonschema.ValidationError:
             raise McpError(
                 types.ErrorData(
                     code=types.INVALID_PARAMS,
-                    message=f"Invalid arguments for {name}: {exc.message}",
+                    message=f"Invalid arguments for {name}.",
                 )
-            ) from exc
+            ) from None
 
         result = await service.call(name, args)
         text = json.dumps(result, ensure_ascii=False, separators=(",", ":"))
@@ -110,7 +133,7 @@ class _MCPAuthASGIGate:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and self.service_key:
             provided = _extract_auth_token(scope.get("headers", []))
-            if not provided or not hmac.compare_digest(provided, self.service_key):
+            if not provided or not hmac.compare_digest(provided.encode(), self.service_key.encode()):
                 resp = JSONResponse(
                     {"error": "unauthorized", "message": "유효한 MCP 인증 헤더가 필요합니다."},
                     status_code=401,
@@ -133,6 +156,11 @@ def create_app(
     json_response: bool = False,
     enable_dns_rebinding_protection: bool | None = None,
 ) -> Starlette:
+    for logger_name in (
+        "uvicorn.access", "mcp.server.lowlevel.server",
+        "mcp.server.streamable_http", "mcp.server.streamable_http_manager",
+    ):
+        logging.getLogger(logger_name).addFilter(_PRIVATE_TRANSPORT_LOG_FILTER)
     resolved_db = db_path or os.environ.get("DB_PATH", "data/oshi.sqlite3")
     hf_host = os.environ.get("SPACE_HOST", "").strip()
     default_base = f"https://{hf_host}" if hf_host else "https://oshinote.local"
@@ -156,8 +184,6 @@ def create_app(
         store,
         http_client=http_client,
         feed_ttl_seconds=resolved_ttl,
-        youtube_api_key=os.environ.get("YOUTUBE_API_KEY"),
-        kopis_api_key=os.environ.get("KOPIS_API_KEY"),
     )
     service = OshiService(
         store,
@@ -208,84 +234,39 @@ def create_app(
                 body = {}
         except Exception:
             body = {}
-        period = body.get("period", "upcoming")
-        if period not in ("week", "upcoming", "recent"):
-            period = "upcoming"
-        flt = body.get("filter", "unseen")
-        if flt not in ("unseen", "all"):
-            flt = "unseen"
-        session_ref = body.get("session_ref")
+        args = {"limit_per_artist": 5}
+        if body.get("period") in ("week", "upcoming", "recent"):
+            args["period"] = body["period"]
+        if body.get("filter") in ("unseen", "all"):
+            args["filter"] = body["filter"]
+        if body.get("session_ref") is not None:
+            args["session_ref"] = body["session_ref"]
+        if not jsonschema.Draft202012Validator(TOOL_MAP["get_oshi_digest"]["inputSchema"]).is_valid(args):
+            return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT"}}, status_code=400)
 
-        as_of = service.now()
-        combined_entries: list[dict[str, Any]] = []
-        warnings: list[str] = []
-        seen_excluded_total = 0
-        artist_summaries: list[dict[str, Any]] = []
-
-        for aid in ("vaundy", "back_number", "higedan"):
-            call_args: dict[str, Any] = {
-                "artist_id": aid,
-                "period": period,
-                "filter": flt,
-                "limit": 10,
-            }
-            if session_ref:
-                call_args["session_ref"] = session_ref
-            res = await service.call("get_artist_brief", call_args)
-            if not res.get("ok"):
-                warnings.append(f"{aid}: {res['error']['message']}")
-                continue
-            d = res["data"]
-            if not session_ref and d.get("session_ref"):
-                session_ref = d["session_ref"]
-            seen_excluded_total += int(d.get("seen_excluded", 0))
-            warnings.extend(res.get("warnings", []))
-            artist_summaries.append(
-                {
-                    "artist_id": aid,
-                    "official_name": d["artist"]["official_name"],
-                    "count": len(d["entries"]),
-                    "source_status": res["source_status"],
-                }
-            )
-            for entry in d["entries"]:
-                enriched = dict(entry)
-                enriched["artist_official_name"] = d["artist"]["official_name"]
-                enriched["action_tier"] = classify_action_tier(entry, as_of)
-                enriched["editorial"] = get_item_enrichment(entry["card"]["item_id"], entry["card"])
-                combined_entries.append(enriched)
-
-        tier_rank = {"urgent": 0, "active": 1, "upcoming": 2, "media": 3, "closed": 4}
-        combined_entries.sort(
-            key=lambda e: (tier_rank.get(e["action_tier"], 9), e["card"]["item_id"])
-        )
-        return JSONResponse(
-            {
-                "ok": True,
-                "session_ref": session_ref,
-                "period": period,
-                "filter": flt,
-                "seen_excluded": seen_excluded_total,
-                "artists": artist_summaries,
-                "warnings": list(dict.fromkeys(warnings))[:12],
-                "entries": combined_entries,
-            }
-        )
+        result = await service.call("get_oshi_digest", args)
+        if not result["ok"]:
+            return JSONResponse(result, status_code=400)
+        data = result["data"]
+        for entry in data["entries"]:
+            card = entry["card"]
+            entry["editorial"] = get_item_enrichment(card["item_id"], card)
+        return JSONResponse({"ok": True, **data, "warnings": result["warnings"]})
 
     async def demo_call(request: Request) -> JSONResponse:
         tool_name = request.path_params.get("tool_name", "")
         tool_def = TOOL_MAP.get(tool_name)
         if tool_def is None:
-            return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT", "message": f"Unknown tool: {tool_name}"}}, status_code=404)
+            return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT", "message": "Unknown tool."}}, status_code=404)
         try:
             args = await request.json()
             if not isinstance(args, dict):
                 raise ValueError("JSON object required")
             jsonschema.validate(instance=args, schema=tool_def["inputSchema"])
-        except Exception as exc:
-            return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT", "message": str(exc)}}, status_code=400)
+        except (ValueError, jsonschema.ValidationError):
+            return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT", "message": "Invalid arguments."}}, status_code=400)
         result = await service.call(tool_name, args)
-        # Attach non-invasive UI editorial enrichment for demo console (MCP /mcp stays 100% strict v1 schema)
+        # Add visual metadata for the demo console.
         if result.get("ok") and result.get("data"):
             as_of = service.now()
             if tool_name == "get_artist_brief":
@@ -343,7 +324,7 @@ def create_app(
                 await ingestor.aclose()
                 store.close()
 
-    enable_demo = os.environ.get("ENABLE_DEMO_UI", "true").lower() not in ("0", "false", "no")
+    enable_demo = os.environ.get("ENABLE_DEMO_UI", "true").strip().lower() not in ("0", "false", "no")
     routes = [
         Route("/healthz", healthz, methods=["GET"]),
         Route("/readyz", readyz, methods=["GET"]),
@@ -351,8 +332,8 @@ def create_app(
         Route("/mcp", mcp_asgi, methods=["GET", "POST", "DELETE"]),
         Route("/mcp/", mcp_asgi, methods=["GET", "POST", "DELETE"]),
     ]
-    STATIC_DIR.mkdir(parents=True, exist_ok=True)
     if enable_demo:
+        STATIC_DIR.mkdir(parents=True, exist_ok=True)
         routes.insert(0, Route("/", demo_index, methods=["GET"]))
         routes.insert(1, Route("/demo/meta", demo_meta, methods=["GET"]))
         routes.insert(2, Route("/demo/digest", demo_digest, methods=["POST"]))

@@ -6,6 +6,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from icalendar import Calendar, Event
@@ -19,7 +20,28 @@ MAX_LINK_TTL_SECONDS = 7 * 24 * 3600
 def build_uid(target: str, item_id: str, window_id: str | None, domain: str) -> str:
     if target == "window_close" and window_id:
         return f"w.{window_id}@{domain}"
+    if window_id:
+        return f"w.{window_id}.{target}@{domain}"
     return f"e.{item_id}@{domain}"
+
+
+def build_google_calendar_url(validated: dict[str, Any], uid: str) -> str:
+    start = validated["starts_at_utc"]
+    end = validated["ends_at_utc"]
+    dates = "/".join(
+        datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        for epoch in (start, end if end is not None and end > start else start)
+    )
+    sources = validated["source_urls"]
+    details = [f"공식 출처: {sources[0]}"] if sources else []
+    details.append(f"UID: {uid}")
+    return "https://calendar.google.com/calendar/render?" + urlencode({
+        "action": "TEMPLATE",
+        "text": validated["summary"],
+        "dates": dates,
+        "location": validated["venue"] or "",
+        "details": "\n".join(details),
+    })
 
 
 def build_ics_bytes(
@@ -105,7 +127,7 @@ def issue_calendar_url(
         target=target,
         as_of=as_of,
     )
-    window_id = window["id"] if (target == "window_close" and window) else None
+    window_id = window["id"] if target != "event_start" and window else None
     uid = build_uid(target, item["id"], window_id, uid_domain)
     content_hash = compute_calendar_content_hash(validated)
     starts_at_utc = int(validated["starts_at_utc"])
@@ -123,12 +145,15 @@ def issue_calendar_url(
         expires_at=expires_at,
     )
     base = public_base_url.rstrip("/")
+    ics_url = f"{base}/calendar/{raw_token}.ics"
     return {
         "item_id": item["id"],
         "revision": revision,
         "target": target,
         "window_id": window_id,
-        "url": f"{base}/calendar/{raw_token}.ics",
+        "url": ics_url,
+        "ics_url": ics_url,
+        "google_calendar_url": build_google_calendar_url(validated, uid),
         "uid": uid,
         "starts_at_utc": starts_at_utc,
         "expires_at": expires_at,
@@ -157,7 +182,7 @@ def render_calendar_for_token(
         return 410, None, "삭제되었거나 유효하지 않은 항목입니다."
 
     window = None
-    if link["target"] == "window_close" and link["window_id"]:
+    if link["target"] != "event_start" and link["window_id"]:
         for w in item.get("windows", []):
             if w["id"] == link["window_id"]:
                 window = w

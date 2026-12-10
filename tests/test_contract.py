@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import logging
+from datetime import datetime
 from pathlib import Path
 
 import httpx
+import jsonschema
 import pytest
 
 from oshinote.app import create_app
+from oshinote.ingest import FX_URL
 from oshinote.tools import TOOL_NAMES
 
 
@@ -49,6 +53,10 @@ async def test_healthz_and_readyz(tmp_path: Path):
             assert body["status"] == "ready"
             assert body["artists"] >= 3
 
+            demo = await client.get("/")
+            assert demo.status_code == 200
+            assert 'data-nav="digest"' in demo.text
+
             meta = await client.get("/demo/meta")
             assert meta.status_code == 200
             roster = meta.json()["roster"]
@@ -64,10 +72,18 @@ async def test_healthz_and_readyz(tmp_path: Path):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("protocol_version", ["2025-03-26", "2025-06-18", "2025-11-25"])
 async def test_streamable_http_protocol_versions(tmp_path: Path, protocol_version: str):
+    def outbound(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == FX_URL:
+            return httpx.Response(200, json={"base": "JPY", "date": "2026-12-15", "rates": {"KRW": 9.3}})
+        return httpx.Response(503)
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(outbound))
     app = create_app(
         db_path=str(tmp_path / f"oshi_{protocol_version}.sqlite3"),
         public_base_url="https://oshi.test",
         mcp_service_key="secret-mcp-key-123",
+        http_client=upstream,
+        clock=lambda: int(datetime.fromisoformat("2026-12-15T12:00:00+09:00").timestamp()),
     )
     cm = await _run_lifespan(app)
     try:
@@ -119,33 +135,80 @@ async def test_streamable_http_protocol_versions(tmp_path: Path, protocol_versio
             tools = list_msg["result"]["tools"]
             assert [t["name"] for t in tools] == TOOL_NAMES
 
-            # 4. tools/call resolve_artist("히게단")
-            call_resp = await client.post(
-                "/mcp",
-                headers=headers_after,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 3,
-                    "method": "tools/call",
-                    "params": {"name": "resolve_artist", "arguments": {"query": "히게단"}},
-                },
-            )
-            assert call_resp.status_code == 200
-            call_msg = _parse_mcp_response(call_resp)
-            res = call_msg["result"]
-            assert res["isError"] is False
-            text_payload = json.loads(res["content"][0]["text"])
-            assert text_payload["ok"] is True
-            assert text_payload["data"]["resolution"] == "matched"
-            assert text_payload["data"]["artist"]["artist_id"] == "higedan"
-            assert text_payload["data"]["artist"]["qid"] == "Q48748934"
-            assert res["structuredContent"] == text_payload
+            assert [t["name"] for t in tools] == [
+                "resolve_artist", "get_artist_brief", "get_oshi_digest", "get_event_details",
+                "mark_items_seen", "export_calendar_ics", "convert_jpy_krw",
+                "plan_trip_route", "parse_jp_notice",
+            ]
+            schemas = {tool["name"]: tool for tool in tools}
+
+            async def call(name, arguments):
+                schema = schemas[name]
+                jsonschema.validate(arguments, schema["inputSchema"])
+                response = await client.post(
+                    "/mcp", headers=headers_after, json={
+                        "jsonrpc": "2.0", "id": name, "method": "tools/call",
+                        "params": {"name": name, "arguments": arguments},
+                    },
+                )
+                assert response.status_code == 200
+                result = _parse_mcp_response(response)["result"]
+                assert result["isError"] is False
+                payload = json.loads(result["content"][0]["text"])
+                assert result["structuredContent"] == payload
+                jsonschema.validate(payload, schema["outputSchema"])
+                assert payload["ok"] is True
+                return payload["data"]
+
+            resolved = await call("resolve_artist", {"query": "히게단"})
+            assert resolved["resolution"] == "matched"
+            assert resolved["artist"]["artist_id"] == "higedan"
+            assert resolved["artist"]["qid"] == "Q48748934"
+
+            brief = await call("get_artist_brief", {"artist_id": "higedan"})
+            session_ref = brief["session_ref"]
+            digest = await call("get_oshi_digest", {
+                "session_ref": session_ref, "kind": "concert", "only_calendar_ready": True,
+            })
+            assert digest["session_ref"] == session_ref
+            assert len(digest["artists"]) == 3
+            assert digest["entries"] and all(e["card"]["kind"] == "concert" for e in digest["entries"])
+
+            item_id = "vaundy_chiba_20271204"
+            details = await call("get_event_details", {"item_id": item_id, "session_ref": session_ref})
+            assert details["jp_kr_pairs"]
+            assert details["pricing"][0]["amount_jpy"] == 9900
+            assert details["pricing"][0]["estimated_krw"] == 92070
+            assert details["participation_signal"]["emoji"] == "🔴"
+            assert details["d_day"] == "D-354"
+            item_revision = {"item_id": item_id, "revision": details["card"]["revision"]}
+            seen = await call("mark_items_seen", {"session_ref": session_ref, "items": [item_revision]})
+            assert seen["accepted"] == [item_revision]
+
+            exported = await call("export_calendar_ics", {**item_revision, "target": "event_start"})
+            assert exported["google_calendar_url"].startswith("https://calendar.google.com/")
+            assert exported["ics_url"] == exported["url"]
+
+            converted = await call("convert_jpy_krw", {"amount_jpy": 100})
+            assert converted["estimated_krw"] == 930
+            assert converted["fx_status"] == "cached"
+
+            route = await call("plan_trip_route", {"hub_preset": "chiba_lala"})
+            assert route["d_day"] == details["d_day"]
+            assert route["venue_map_url"].startswith("https://www.google.com/maps/search/")
+            assert route["budget"]["total_krw"] == 92070
+
+            notice = await call("parse_jp_notice", {"text": "開場 17:00 / 開演 18:00 / 税込9,900円"})
+            assert notice["dates_and_times"]["starts"] == ["18:00"]
+            assert notice["prices"][0]["estimated_krw"] == 92070
     finally:
         await cm.__aexit__(None, None, None)
+        await upstream.aclose()
 
 
 @pytest.mark.asyncio
-async def test_mcp_auth_and_invalid_params(tmp_path: Path):
+async def test_mcp_auth_and_invalid_params(tmp_path: Path, caplog):
+    caplog.set_level(logging.DEBUG)
     app = create_app(
         db_path=str(tmp_path / "oshi_auth.sqlite3"),
         public_base_url="https://oshi.test",
@@ -200,6 +263,17 @@ async def test_mcp_auth_and_invalid_params(tmp_path: Path):
             assert bad_msg["result"]["isError"] is True
             assert "Invalid arguments" in bad_msg["result"]["content"][0]["text"]
 
+            private_ref = "private-session-value-that-must-not-be-echoed"
+            invalid = await client.post(
+                "/mcp", headers=auth_headers, json={
+                    "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+                    "params": {"name": "get_oshi_digest", "arguments": {"session_ref": private_ref}},
+                },
+            )
+            assert _parse_mcp_response(invalid)["result"]["isError"] is True
+            assert private_ref not in invalid.text
+            assert private_ref not in caplog.text and "top-secret-key" not in caplog.text
+
             # Unknown JSON-RPC method -> protocol error (-32601)
             bad_method = await client.post(
                 "/mcp",
@@ -211,3 +285,15 @@ async def test_mcp_auth_and_invalid_params(tmp_path: Path):
             assert "error" in bad_method_msg
     finally:
         await cm.__aexit__(None, None, None)
+
+
+@pytest.mark.asyncio
+async def test_demo_disabled_in_production(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("ENABLE_DEMO_UI", "false")
+    app = create_app(db_path=str(tmp_path / "production.sqlite3"))
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://oshi.test",
+    ) as client:
+        for path in ("/", "/demo/meta", "/demo/digest", "/demo/call/resolve_artist", "/static/"):
+            assert (await client.request("POST" if "/digest" in path or "/call/" in path else "GET", path)).status_code == 404
+        assert (await client.get("/healthz")).status_code == 200
