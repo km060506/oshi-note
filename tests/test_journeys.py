@@ -1335,3 +1335,137 @@ async def test_12_external_failures_degrade_gracefully(tmp_path: Path):
     finally:
         await client.aclose()
         store.close()
+
+
+# ----------------------------------------------------------------------
+# v0.1.4: reconcile_notices (X notices + Official DB radio/TV/YouTube/concert merger)
+# ----------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_13_reconcile_notices_merges_x_and_official_db_with_correction_hold(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, _ing, svc, client = _make_service(tmp_path, clock)
+    try:
+        with respx.mock(assert_all_called=False) as mock:
+            # No external HTTP calls should be triggered by reconcile_notices
+            res = await svc.call("reconcile_notices", {
+                "artist_id": "vaundy",
+                "notices": [
+                    {
+                        "ref": "T1",
+                        "source_label": "X 공식 정정 트윗",
+                        "text": "【訂正】2027/12/04 LaLa arena TOKYO-BAY 開場 17:00 / 開演 18:30 (日本時間)",
+                        "origin": "official_jp",
+                    },
+                    {
+                        "ref": "T2",
+                        "source_label": "X 긴급 라디오 공지",
+                        "text": "2026/12/20 21:00 J-WAVE 긴급 라디오 게스트 출연 공지",
+                        "origin": "official_jp",
+                    },
+                ],
+            })
+            assert res["ok"] is True
+            assert len(mock.calls) == 0
+            data = res["data"]
+            assert data["artist_name"] == "Vaundy"
+            assert data["attached_count"] == 2
+            assert data["official_merged_count"] >= 3  # MTV + Kohaku + Chiba + Kobe
+            verdicts = {v["ref"]: v for v in data["verdicts"]}
+            assert verdicts["T1"]["verdict"] == "corrected_newer_than_db"
+            assert verdicts["T1"]["calendar_hold"] is True
+            assert verdicts["T1"]["manual_copy_text"] and "18:30" in verdicts["T1"]["manual_copy_text"]
+            assert verdicts["T2"]["verdict"] == "merged_new"
+            assert "통합 스케줄 총정리" in data["share_card_ko"]
+            assert any(row["kind"] == "broadcast" for row in data["unified_schedule"])
+            assert any(row["source_tier"] == "attached_notice" for row in data["unified_schedule"])
+    finally:
+        await client.aclose()
+        store.close()
+
+
+@pytest.mark.asyncio
+async def test_14_reconcile_notices_detects_time_conflict_and_stay_window(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, _ing, svc, client = _make_service(tmp_path, clock)
+    try:
+        res = await svc.call("reconcile_notices", {
+            "stay_from": "2026-12-16",
+            "stay_until": "2026-12-18",
+            "notices": [
+                {"ref": "A", "source_label": "공지 A", "text": "2026/12/17 開演 18:00 도쿄 쇼케이스"},
+                {"ref": "B", "source_label": "공지 B", "text": "2026/12/17 開演 19:00 시부야 토크 이벤트"},
+                {"ref": "C", "source_label": "공지 C", "text": "2026/12/25 開演 18:00 오사카 특집"},
+            ],
+        })
+        assert res["ok"] is True
+        data = res["data"]
+        assert len(data["schedule_conflicts"]) == 1
+        assert data["schedule_conflicts"][0]["date"] == "2026-12-17"
+        assert len(data["out_of_stay"]) == 1
+        assert data["out_of_stay"][0]["date"] == "2026-12-25"
+    finally:
+        await client.aclose()
+        store.close()
+
+
+# ----------------------------------------------------------------------
+# v0.1.4: plan_ticket_day (generic any-venue + deep hub + policy buffers + no last-train guess)
+# ----------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_15_plan_ticket_day_generic_and_deep_and_security(tmp_path: Path):
+    clock = MutableClock("2026-12-15T12:00:00+09:00")
+    store, _ing, svc, client = _make_service(tmp_path, clock)
+    try:
+        # 1. Generic Tokyo Dome standing + numbered entry + drink fee + id_check
+        dome = await svc.call("plan_ticket_day", {
+            "venue_name": "東京ドーム",
+            "city": "Tokyo",
+            "event_title": "J-POP 스페셜 도쿄돔",
+            "event_date": "2027-06-12",
+            "doors_time": "16:30",
+            "start_time": "18:00",
+            "seat_kind": "standing",
+            "entry_order": "numbered",
+            "drink_fee_required": True,
+            "drink_fee_jpy": 600,
+            "e_ticket": True,
+            "id_check": True,
+            "party_size": 2,
+        })
+        assert dome["ok"] is True
+        d = dome["data"]
+        assert d["venue_coverage"] == "generic"
+        assert d["map_verification"] == "search_only_unverified"
+        assert d["recommended_arrival_local"] == "15:30"  # 60m before doors 16:30
+        assert any("코인로커" in tip for tip in d["checklist"]["event_day"])
+        assert any("음료비" in tip and "1,200" in tip for tip in d["checklist"]["event_day"])
+        assert "추정하지 않습니다" in d["last_train_policy_ko"]
+        assert "당일 원정 작전표" in d["share_card_ko"]
+
+        # 2. Deep Chiba LaLa arena assigned seat (2 people -> 45m buffer before doors 17:00)
+        chiba = await svc.call("plan_ticket_day", {
+            "venue_name": "LaLa arena TOKYO-BAY",
+            "event_date": "2027-12-04",
+            "doors_time": "17:00",
+            "start_time": "18:00",
+            "seat_kind": "assigned",
+            "party_size": 2,
+            "item_id": "vaundy_chiba_20271204",
+        })
+        assert chiba["ok"] is True
+        c = chiba["data"]
+        assert c["venue_coverage"] == "deep"
+        assert c["hub_preset"] == "chiba_lala"
+        assert c["hub_facts"] is not None
+        assert c["recommended_arrival_local"] == "16:15"
+
+        # 3. Rejects URL/email injection in venue_name
+        bad = await svc.call("plan_ticket_day", {
+            "venue_name": "https://evil.example.com/venue",
+            "event_date": "2027-06-12",
+        })
+        assert bad["ok"] is False
+        assert bad["error"]["code"] == "INVALID_ARGUMENT"
+    finally:
+        await client.aclose()
+        store.close()

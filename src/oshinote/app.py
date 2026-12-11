@@ -36,7 +36,7 @@ from oshinote.editorial import (
 )
 from oshinote.ingest import Ingestor
 from oshinote.store import Store
-from oshinote.tools import TOOL_MAP, TOOLS, OshiService
+from oshinote.tools import TOOL_MAP, TOOLS, OshiService, normalize_tool_arguments
 
 
 class _PrivateTransportLogFilter(logging.Filter):
@@ -85,7 +85,7 @@ def _build_mcp_server(service: OshiService) -> Server:
                     message="Unknown tool.",
                 )
             )
-        args = arguments or {}
+        args = normalize_tool_arguments(name, arguments or {})
         try:
             jsonschema.validate(instance=args, schema=tool_def["inputSchema"])
         except jsonschema.ValidationError:
@@ -262,6 +262,7 @@ def create_app(
             args = await request.json()
             if not isinstance(args, dict):
                 raise ValueError("JSON object required")
+            args = normalize_tool_arguments(tool_name, args)
             jsonschema.validate(instance=args, schema=tool_def["inputSchema"])
         except (ValueError, jsonschema.ValidationError):
             return JSONResponse({"ok": False, "error": {"code": "INVALID_ARGUMENT", "message": "Invalid arguments."}}, status_code=400)

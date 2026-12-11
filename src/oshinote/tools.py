@@ -18,6 +18,7 @@ from oshinote.editorial import (
 )
 from oshinote.ingest import FX_PROVIDER, FX_URL, FX_WARNING, Ingestor, validate_artist_lookup_query
 from oshinote.notice import parse_notice
+from oshinote.reconcile import reconcile_notices_with_db
 from oshinote.store import Store, StoreError, compute_facts_snapshot, normalize_text
 from oshinote.timeline import (
     CalendarValidationError,
@@ -34,7 +35,10 @@ from oshinote.timeline import (
     strip_music_hints,
     utc_iso,
 )
-from oshinote.trip import HUBS, ITEM_HUBS, MAP_SEARCH_TERMS, trip_checklist, trip_locations, trip_timeline
+from oshinote.trip import (
+    HUBS, ITEM_HUBS, MAP_SEARCH_TERMS, TICKET_MAP_SEARCH_TERMS,
+    plan_ticket_day_plan, trip_checklist, trip_locations, trip_timeline,
+)
 
 # ----------------------------------------------------------------------
 # Exact MCP Tool Contract v1 (from docs/design/architecture-and-mcp-spec.md)
@@ -265,6 +269,8 @@ TOOL_NAMES = [
     "convert_jpy_krw",
     "plan_trip_route",
     "parse_jp_notice",
+    "reconcile_notices",
+    "plan_ticket_day",
 ]
 TOOL_DESCS = [
     "한국어 별명·일본어·영문 이름으로 아티스트를 처음 찾거나 후보를 좁힐 때 호출한다. 일반명사·동명이인은 확인하며 공연·예매 상태를 답하지 않는다.",
@@ -276,6 +282,8 @@ TOOL_DESCS = [
     "티켓·굿즈·여행 비용의 단일 엔화 금액 또는 묶음 총예산과 인당 금액을 기준 환율로 계산한다.",
     "공식 행사 일정과 장소를 바탕으로 원정 동선·지도 검색·준비 체크리스트·예산·카카오톡 공유 카드를 만든다.",
     "붙여 넣은 임의 일본어 공지를 서버 내부에서 분석해 일정·접수·가격·용어와 참여 신호를 추출한다.",
+    "첨부한 X(트위터) 공지 1~5건과 공식 DB(라디오·TV·유튜브·공연·팝업)를 서버 내부 1회 호출로 합체해 중복 제거·정정/충돌 판정·시간 겹침·카톡 총정리 카드를 만든다.",
+    "일본 어느 공연장 티켓이든 입장·개연·좌석 유형(整理番号/全席指定/注釈付)·음료비·본인확인 조건으로 당일 맞춤 원정 작전표·주변 지도 6종·카톡 작전 카드를 만든다.",
 ]
 TOOL_INPUTS = [
     _obj(
@@ -326,6 +334,43 @@ TOOL_INPUTS = [
         "extra_items": _arr(BUDGET_ITEM_INPUT, 10),
     }, []),
     _obj({"text": _string(4000, 5), "source_label": _string(80, 0)}, ["text"]),
+    _obj({
+        "notices": _arr(
+            _obj({
+                "ref": _string(16),
+                "source_label": _string(80, 0),
+                "text": _string(4000, 5),
+                "posted_at": _string(40),
+                "origin": _enum("official_jp", "fan_translation", "unknown"),
+            }, ["text"]),
+            5, 1,
+        ),
+        "artist_id": ID_SCHEMA,
+        "session_ref": REF_SCHEMA,
+        "stay_from": DATE_SCHEMA,
+        "stay_until": DATE_SCHEMA,
+    }, ["notices"]),
+    _obj({
+        "venue_name": _string(160, 2),
+        "event_date": DATE_SCHEMA,
+        "event_title": _string(180),
+        "city": _string(80),
+        "station": _string(80),
+        "doors_time": NOTICE_TIME_SCHEMA,
+        "start_time": NOTICE_TIME_SCHEMA,
+        "end_time": NOTICE_TIME_SCHEMA,
+        "call_time": NOTICE_TIME_SCHEMA,
+        "last_entry_time": NOTICE_TIME_SCHEMA,
+        "seat_kind": {**_enum("standing", "assigned", "unreserved", "unknown"), "default": "unknown"},
+        "entry_order": {**_enum("numbered", "standard", "unknown"), "default": "unknown"},
+        "limited_view": {"type": "boolean", "default": False},
+        "drink_fee_required": {"type": "boolean", "default": False},
+        "drink_fee_jpy": {"type": "integer", "minimum": 1, "maximum": 50000},
+        "e_ticket": {"type": "boolean", "default": False},
+        "id_check": {"type": "boolean", "default": False},
+        "party_size": PARTY_SCHEMA,
+        "item_id": ID_SCHEMA,
+    }, ["venue_name", "event_date"]),
 ]
 TOOL_INPUTS[5]["oneOf"] = [
     {"properties": {"target": {"const": "event_start"}}, "not": {"required": ["window_id"]}},
@@ -467,6 +512,91 @@ TOOL_PAYLOADS = [
         "warnings": _arr(_string(250), 12),
         "next_action_ko": _string(240),
     }),
+    _obj({
+        "artist_name": _nullable(_string(150)),
+        "attached_count": {"type": "integer", "minimum": 1, "maximum": 5},
+        "official_merged_count": {"type": "integer", "minimum": 0},
+        "verdicts": _arr(_obj({
+            "ref": _string(16),
+            "source_label": _string(80),
+            "verdict": _enum("corrected_newer_than_db", "genuine_conflict", "db_newer", "matched_official", "merged_new"),
+            "calendar_hold": {"type": "boolean"},
+            "diffs": _arr(_string(240), 6),
+            "official_item_id": _nullable(ID_SCHEMA),
+            "official_revision": _nullable(REV_SCHEMA),
+            "official_verified_on": _nullable(DATE_SCHEMA),
+            "official_source_url": _nullable(URL_SCHEMA),
+            "manual_copy_text": _nullable(_string(300)),
+            "summary_ko": _string(300),
+        }), 5),
+        "schedule_conflicts": _arr(_obj({
+            "date": DATE_SCHEMA,
+            "item_a": _string(220),
+            "item_b": _string(220),
+            "reason_ko": _string(260),
+        }), 10),
+        "out_of_stay": _arr(_obj({
+            "title": _string(220),
+            "date": _string(32),
+            "reason_ko": _string(200),
+        }), 15),
+        "unified_schedule": _arr(_obj({
+            "source_tier": _enum("official_db", "official_matched", "attached_notice"),
+            "kind": _enum("concert", "broadcast", "video", "campaign", "popup", "store_notice", "release", "notice", "attached_notice"),
+            "date": _string(32),
+            "time_local": _nullable(NOTICE_TIME_SCHEMA),
+            "doors_local": _nullable(NOTICE_TIME_SCHEMA),
+            "title": _string(260),
+            "status_signal": LEVEL_SCHEMA,
+            "d_day": _string(32),
+            "item_id": _nullable(ID_SCHEMA),
+            "source_url": _nullable(URL_SCHEMA),
+            "note_ko": _string(260),
+        }), 20),
+        "glossary_hits": _arr(_obj({"term": _string(32), "explanation_ko": _string(200)}), 15),
+        "calendar_hold_reasons": _arr(_string(240), 6),
+        "share_card_ko": _string(4500),
+        "warnings": _arr(_string(250), 12),
+    }),
+    _obj({
+        "venue_name": _string(160),
+        "event_title": _string(200),
+        "event_date": DATE_SCHEMA,
+        "venue_coverage": _enum("deep", "generic"),
+        "map_verification": _enum("verified_hub", "search_only_unverified"),
+        "hub_preset": _nullable(HUB_SCHEMA),
+        "hub_facts": _nullable(_obj({
+            "nearest_station": _string(160), "shopping_sights": _string(160),
+            "stay_hubs": _string(160), "transit_note_ko": _string(240),
+        })),
+        "ticket_conditions": _obj({
+            "seat_kind": _enum("standing", "assigned", "unreserved", "unknown"),
+            "entry_order": _enum("numbered", "standard", "unknown"),
+            "limited_view": {"type": "boolean"},
+            "drink_fee_required": {"type": "boolean"},
+            "drink_fee_jpy": _nullable({"type": "integer", "minimum": 1, "maximum": 50000}),
+            "e_ticket": {"type": "boolean"},
+            "id_check": {"type": "boolean"},
+            "party_size": PARTY_SCHEMA,
+        }),
+        "recommended_arrival_local": _nullable(NOTICE_TIME_SCHEMA),
+        "policy_reasons": _arr(_string(200), 6),
+        **{key: URL_SCHEMA for key in TICKET_MAP_SEARCH_TERMS},
+        "timeline": _arr(_obj({
+            "stage": _enum("meal", "arrival", "call", "doors", "last_entry", "start", "end", "exit_notice"),
+            "time_local": NOTICE_TIME_SCHEMA,
+            "at": STAMP_SCHEMA,
+            "label_ko": _string(220),
+            "basis": _enum("official", "suggested", "estimated"),
+        }), 10),
+        "checklist": _obj({
+            "before_departure": _arr(_string(240), 8),
+            "event_day": _arr(_string(240), 8),
+        }),
+        "last_train_policy_ko": _string(260),
+        "share_card_ko": _string(4500),
+        "warnings": _arr(_string(250), 12),
+    }),
 ]
 
 TOOLS: list[dict[str, Any]] = [
@@ -476,6 +606,59 @@ TOOLS: list[dict[str, Any]] = [
 TOOL_MAP: dict[str, dict[str, Any]] = {t["name"]: t for t in TOOLS}
 
 MAX_BRIEF_JSON_BYTES = 20000
+MAX_DIGEST_ENVELOPE_BYTES = 26500
+
+_OPTIONAL_PLACEHOLDER_FIELDS: dict[str, set[str]] = {
+    "resolve_artist": {"context", "selected_artist_id"},
+    "get_artist_brief": {"session_ref", "period", "filter"},
+    "get_oshi_digest": {"session_ref", "period", "filter", "kind"},
+    "get_event_details": {"session_ref"},
+    "mark_items_seen": set(),
+    "export_calendar_ics": set(),  # handled specially: only window_id placeholder on event_start
+    "convert_jpy_krw": {"label", "amount_jpy", "items"},
+    "plan_trip_route": {"item_id", "hub_preset"},
+    "parse_jp_notice": {"source_label"},
+    "reconcile_notices": {"artist_id", "session_ref", "stay_from", "stay_until"},
+    "plan_ticket_day": {
+        "event_title", "city", "station", "doors_time", "start_time", "end_time",
+        "call_time", "last_entry_time", "seat_kind", "entry_order", "drink_fee_jpy", "item_id",
+    },
+}
+
+
+def normalize_tool_arguments(tool_name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
+    """Strip null or blank-string placeholders only on whitelisted optional top-level fields.
+
+    Preserves required fields, unknown keys, non-placeholder invalid values, 0/False,
+    and real window_id values on event_start so strict contract validation stays intact.
+    """
+    if not isinstance(arguments, dict):
+        return {}
+    allowed = _OPTIONAL_PLACEHOLDER_FIELDS.get(tool_name, set())
+    cleaned: dict[str, Any] = {}
+    for key, val in arguments.items():
+        if key in allowed and (val is None or (isinstance(val, str) and not val.strip())):
+            continue
+        if (
+            tool_name == "export_calendar_ics"
+            and key == "window_id"
+            and arguments.get("target") == "event_start"
+            and (val is None or (isinstance(val, str) and not val.strip()))
+        ):
+            continue
+        cleaned[key] = val
+    if tool_name == "reconcile_notices" and isinstance(cleaned.get("notices"), list):
+        norm_notices = []
+        for item in cleaned["notices"]:
+            if isinstance(item, dict):
+                norm_notices.append({
+                    k: v for k, v in item.items()
+                    if not (k in {"ref", "source_label", "posted_at", "origin"} and (v is None or (isinstance(v, str) and not v.strip())))
+                })
+            else:
+                norm_notices.append(item)
+        cleaned["notices"] = norm_notices
+    return cleaned
 
 
 def _clip(text: str | None, limit: int) -> str | None:
@@ -766,7 +949,11 @@ class OshiService:
         self, tool_name: str, arguments: dict[str, Any], *, binding_hash: str | None = None
     ) -> dict[str, Any]:
         as_of = self.now()
-        if tool_name in ("get_oshi_digest", "convert_jpy_krw", "plan_trip_route", "parse_jp_notice"):
+        arguments = normalize_tool_arguments(tool_name, arguments)
+        if tool_name in (
+            "get_oshi_digest", "convert_jpy_krw", "plan_trip_route", "parse_jp_notice",
+            "reconcile_notices", "plan_ticket_day",
+        ):
             schema = TOOL_MAP[tool_name]["inputSchema"]
             if not jsonschema.Draft202012Validator(schema).is_valid(arguments):
                 return self._err(
@@ -800,6 +987,10 @@ class OshiService:
             return await self._plan_trip_route(arguments, as_of)
         if tool_name == "parse_jp_notice":
             return await self._parse_jp_notice(arguments, as_of)
+        if tool_name == "reconcile_notices":
+            return await self._reconcile_notices(arguments, as_of, binding_hash=binding_hash)
+        if tool_name == "plan_ticket_day":
+            return await self._plan_ticket_day(arguments, as_of)
         return self._err(
             "resolve_artist",
             as_of=as_of,
@@ -1215,24 +1406,78 @@ class OshiService:
             })
 
         entries.sort(key=lambda e: (DIGEST_RANK[e["action_tier"]], e["card"]["item_id"]))
+        if fx[0] is None:
+            warnings.insert(0, FX_WARNING)
+
+        # Enforce total MCP serialized envelope budget (text + structuredContent <= MAX_DIGEST_ENVELOPE_BYTES)
+        trimmed = False
+        base_urls = list(urls)
+        fx_summary = _format_fx(fx)
+        while entries:
+            counts_by_artist: dict[str, int] = {}
+            cur_urls = list(base_urls)
+            for entry in entries:
+                aid = entry["card"]["artist_id"]
+                counts_by_artist[aid] = counts_by_artist.get(aid, 0) + 1
+                cur_urls.extend(entry["card"]["source_urls"])
+                for w in entry["windows"]:
+                    cur_urls.extend(w["source_urls"])
+            cur_summaries = [{**s, "count": counts_by_artist.get(s["artist_id"], 0)} for s in summaries]
+            cur_warnings = list(dict.fromkeys(warnings))
+            probe = {
+                "ok": True,
+                "checked_at": utc_iso(as_of),
+                "source_status": _aggregate_source_status(statuses, has_seed=False),
+                "source_urls": list(dict.fromkeys(u for u in cur_urls if isinstance(u, str) and u.startswith("https://")))[:24],
+                "warnings": [_clip(w, 250) for w in cur_warnings if w][:12],
+                "data": {
+                    "session_ref": session_ref, "as_of": utc_iso(as_of), "period": period, "filter": flt,
+                    "kind": kind, "only_calendar_ready": only_calendar_ready,
+                    "seen_excluded": seen_excluded, "artists": cur_summaries, "entries": entries,
+                    "fx_summary": fx_summary,
+                },
+                "error": None,
+            }
+            # MCP CallToolResult serializes both text and structuredContent
+            wire_bytes = len(json.dumps(probe, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) * 2
+            if wire_bytes <= MAX_DIGEST_ENVELOPE_BYTES:
+                break
+            # Fair trim: drop lowest-priority entry from whichever artist currently holds the most entries
+            max_count = max(counts_by_artist.values())
+            drop_idx = len(entries) - 1
+            for idx in range(len(entries) - 1, -1, -1):
+                if counts_by_artist.get(entries[idx]["card"]["artist_id"], 0) == max_count:
+                    drop_idx = idx
+                    break
+            entries.pop(drop_idx)
+            trimmed = True
+            if "응답 크기 제한으로 낮은 우선순위 항목이 일부 생략되었습니다." not in warnings:
+                warnings.append("응답 크기 제한으로 낮은 우선순위 항목이 일부 생략되었습니다.")
+
+        counts_by_artist = {}
+        final_urls = list(base_urls)
+        for entry in entries:
+            aid = entry["card"]["artist_id"]
+            counts_by_artist[aid] = counts_by_artist.get(aid, 0) + 1
+            final_urls.extend(entry["card"]["source_urls"])
+            for w in entry["windows"]:
+                final_urls.extend(w["source_urls"])
+        summaries = [{**s, "count": counts_by_artist.get(s["artist_id"], 0)} for s in summaries]
+        if trimmed and not entries:
+            warnings.append("조회 조건을 아티스트별 또는 kind 필터로 좁혀 다시 확인하세요.")
+
         self.store.record_presented(
             scope_hash, [(e["card"]["item_id"], e["card"]["revision"]) for e in entries], as_of,
         )
-        for entry in entries:
-            urls.extend(entry["card"]["source_urls"])
-            for w in entry["windows"]:
-                urls.extend(w["source_urls"])
-        if fx[0] is None:
-            warnings.insert(0, FX_WARNING)
         return self._ok(
             "get_oshi_digest", as_of=as_of,
             source_status=_aggregate_source_status(statuses, has_seed=False),
-            source_urls=urls, warnings=list(dict.fromkeys(warnings)),
+            source_urls=final_urls, warnings=list(dict.fromkeys(warnings)),
             data={
                 "session_ref": session_ref, "as_of": utc_iso(as_of), "period": period, "filter": flt,
                 "kind": kind, "only_calendar_ready": only_calendar_ready,
                 "seen_excluded": seen_excluded, "artists": summaries, "entries": entries,
-                "fx_summary": _format_fx(fx),
+                "fx_summary": fx_summary,
             },
         )
 
@@ -1532,4 +1777,116 @@ class OshiService:
         return self._ok(
             "parse_jp_notice", as_of=as_of, source_status=status, source_urls=urls,
             warnings=data["warnings"], data=data,
+        )
+
+    async def _reconcile_notices(
+        self, args: dict[str, Any], as_of: int, *, binding_hash: str | None = None
+    ) -> dict[str, Any]:
+        session_ref = args.get("session_ref")
+        scope_hash: str | None = None
+        if session_ref:
+            scope_hash = self.store.validate_session(session_ref, as_of, binding_hash=binding_hash)
+            if not scope_hash:
+                return self._err(
+                    "reconcile_notices", as_of=as_of, code="SESSION_INVALID",
+                    message="세션 영수증이 유효하지 않거나 만료되었습니다.",
+                )
+
+        artist_id = args.get("artist_id")
+        artist_name: str | None = None
+        official_items: list[dict[str, Any]] = []
+        source_urls: list[str] = []
+        source_status = "not_queried"
+        if artist_id:
+            artist = self.store.get_artist(artist_id)
+            if not artist:
+                return self._err(
+                    "reconcile_notices", as_of=as_of, code="NOT_FOUND",
+                    message="확인되지 않은 아티스트 ID입니다. resolve_artist로 먼저 확인하세요.",
+                )
+            artist_name = _format_artist(artist)["official_name"]
+            official_items = self.store.get_artist_items(artist_id)
+            source_urls.extend(artist.get("source_urls", []))
+            for item in official_items:
+                source_urls.extend(item.get("source_urls", []))
+            source_status = "seed"
+
+        data = reconcile_notices_with_db(
+            notices=args["notices"],
+            official_items=official_items,
+            artist_name=artist_name,
+            as_of=as_of,
+            stay_from=args.get("stay_from"),
+            stay_until=args.get("stay_until"),
+        )
+        if scope_hash:
+            presented = [
+                (v["official_item_id"], int(v["official_revision"]))
+                for v in data["verdicts"]
+                if v["official_item_id"] and v["official_revision"]
+            ]
+            if presented:
+                self.store.record_presented(scope_hash, presented, as_of)
+
+        return self._ok(
+            "reconcile_notices",
+            as_of=as_of,
+            source_status=source_status,
+            source_urls=source_urls,
+            warnings=data["warnings"],
+            data=data,
+        )
+
+    async def _plan_ticket_day(self, args: dict[str, Any], as_of: int) -> dict[str, Any]:
+        item_id = args.get("item_id")
+        official_source_url: str | None = None
+        source_urls: list[str] = []
+        source_status = "not_queried"
+        if item_id:
+            item = self.store.get_item(item_id)
+            if not item:
+                return self._err(
+                    "plan_ticket_day", as_of=as_of, code="NOT_FOUND",
+                    message="공식 일정 목록에서 항목 ID를 찾을 수 없습니다.",
+                )
+            source_urls.extend(item.get("source_urls", []))
+            official_source_url = _share_source_url(item.get("source_urls", []))
+            source_status = item.get("source_mode", "seed")
+
+        try:
+            data = plan_ticket_day_plan(
+                venue_name=args["venue_name"],
+                event_date=args["event_date"],
+                event_title=args.get("event_title"),
+                city=args.get("city"),
+                station=args.get("station"),
+                doors_time=args.get("doors_time"),
+                start_time=args.get("start_time"),
+                end_time=args.get("end_time"),
+                call_time=args.get("call_time"),
+                last_entry_time=args.get("last_entry_time"),
+                seat_kind=args.get("seat_kind", "unknown"),
+                entry_order=args.get("entry_order", "unknown"),
+                limited_view=bool(args.get("limited_view", False)),
+                drink_fee_required=bool(args.get("drink_fee_required", False)),
+                drink_fee_jpy=args.get("drink_fee_jpy"),
+                e_ticket=bool(args.get("e_ticket", False)),
+                id_check=bool(args.get("id_check", False)),
+                party_size=int(args.get("party_size", 1)),
+                item_id=item_id,
+                official_source_url=official_source_url,
+            )
+        except ValueError as exc:
+            return self._err(
+                "plan_ticket_day", as_of=as_of, code="INVALID_ARGUMENT",
+                message=str(exc),
+            )
+
+        return self._ok(
+            "plan_ticket_day",
+            as_of=as_of,
+            source_status=source_status,
+            source_urls=source_urls,
+            warnings=data["warnings"],
+            data=data,
         )

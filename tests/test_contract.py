@@ -138,7 +138,7 @@ async def test_streamable_http_protocol_versions(tmp_path: Path, protocol_versio
             assert [t["name"] for t in tools] == [
                 "resolve_artist", "get_artist_brief", "get_oshi_digest", "get_event_details",
                 "mark_items_seen", "export_calendar_ics", "convert_jpy_krw",
-                "plan_trip_route", "parse_jp_notice",
+                "plan_trip_route", "parse_jp_notice", "reconcile_notices", "plan_ticket_day",
             ]
             schemas = {tool["name"]: tool for tool in tools}
 
@@ -201,6 +201,26 @@ async def test_streamable_http_protocol_versions(tmp_path: Path, protocol_versio
             notice = await call("parse_jp_notice", {"text": "開場 17:00 / 開演 18:00 / 税込9,900円"})
             assert notice["dates_and_times"]["starts"] == ["18:00"]
             assert notice["prices"][0]["estimated_krw"] == 92070
+
+            reconciled = await call("reconcile_notices", {
+                "artist_id": "vaundy",
+                "notices": [{"source_label": "X 정정 트윗", "text": "【訂正】2027/12/04 開場 17:00 / 開演 18:30"}],
+            })
+            assert reconciled["verdicts"][0]["verdict"] == "corrected_newer_than_db"
+            assert reconciled["verdicts"][0]["calendar_hold"] is True
+
+            ticket_day = await call("plan_ticket_day", {
+                "venue_name": "東京ドーム",
+                "city": "Tokyo",
+                "event_date": "2027-05-10",
+                "doors_time": "16:00",
+                "start_time": "18:00",
+                "seat_kind": "assigned",
+                "id_check": True,
+            })
+            assert ticket_day["venue_coverage"] == "generic"
+            assert ticket_day["map_verification"] == "search_only_unverified"
+            assert ticket_day["locker_station_map_url"].startswith("https://www.google.com/maps/search/")
     finally:
         await cm.__aexit__(None, None, None)
         await upstream.aclose()
@@ -297,3 +317,90 @@ async def test_demo_disabled_in_production(tmp_path: Path, monkeypatch):
         for path in ("/", "/demo/meta", "/demo/digest", "/demo/call/resolve_artist", "/static/"):
             assert (await client.request("POST" if "/digest" in path or "/call/" in path else "GET", path)).status_code == 404
         assert (await client.get("/healthz")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_mcp_optional_null_normalization_and_digest_size_cap(tmp_path: Path):
+    def outbound(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == FX_URL:
+            return httpx.Response(200, json={"base": "JPY", "date": "2026-12-15", "rates": {"KRW": 9.3}})
+        return httpx.Response(503)
+
+    upstream = httpx.AsyncClient(transport=httpx.MockTransport(outbound))
+    app = create_app(
+        db_path=str(tmp_path / "oshi_norm.sqlite3"),
+        public_base_url="https://oshi.test",
+        http_client=upstream,
+        clock=lambda: int(datetime.fromisoformat("2026-12-15T12:00:00+09:00").timestamp()),
+    )
+    cm = await _run_lifespan(app)
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="https://oshi.test"
+        ) as client:
+            headers = {
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            }
+            # 1. Null/blank optional session_ref succeeds cleanly
+            brief_resp = await client.post("/mcp", headers=headers, json={
+                "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+                "params": {"name": "get_artist_brief", "arguments": {"artist_id": "vaundy", "session_ref": None}},
+            })
+            brief_res = _parse_mcp_response(brief_resp)["result"]
+            assert brief_res["isError"] is False
+
+            # 2. event_start with window_id=None succeeds, while real window_id is still rejected
+            cal_ok_resp = await client.post("/mcp", headers=headers, json={
+                "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+                "params": {
+                    "name": "export_calendar_ics",
+                    "arguments": {
+                        "item_id": "vaundy_chiba_20271204", "revision": 1,
+                        "target": "event_start", "window_id": None,
+                    },
+                },
+            })
+            cal_ok = _parse_mcp_response(cal_ok_resp)["result"]
+            assert cal_ok["isError"] is False
+            assert cal_ok["structuredContent"]["data"]["google_calendar_url"].startswith("https://calendar.google.com/")
+
+            cal_bad_resp = await client.post("/mcp", headers=headers, json={
+                "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+                "params": {
+                    "name": "export_calendar_ics",
+                    "arguments": {
+                        "item_id": "vaundy_chiba_20271204", "revision": 1,
+                        "target": "event_start", "window_id": "win_vaundy_chiba_pia_2026",
+                    },
+                },
+            })
+            assert _parse_mcp_response(cal_bad_resp)["result"]["isError"] is True
+
+            # 3. window_close with window_id=None is STILL rejected (required field preserved)
+            win_bad_resp = await client.post("/mcp", headers=headers, json={
+                "jsonrpc": "2.0", "id": 13, "method": "tools/call",
+                "params": {
+                    "name": "export_calendar_ics",
+                    "arguments": {
+                        "item_id": "vaundy_chiba_20271204", "revision": 1,
+                        "target": "window_close", "window_id": None,
+                    },
+                },
+            })
+            assert _parse_mcp_response(win_bad_resp)["result"]["isError"] is True
+
+            # 4. get_oshi_digest with limit_per_artist=5 stays under 26.5KB wire budget & keeps all 3 artists
+            dig_resp = await client.post("/mcp", headers=headers, json={
+                "jsonrpc": "2.0", "id": 14, "method": "tools/call",
+                "params": {"name": "get_oshi_digest", "arguments": {"session_ref": "", "limit_per_artist": 5}},
+            })
+            dig_res = _parse_mcp_response(dig_resp)["result"]
+            assert dig_res["isError"] is False
+            wire_len = len(dig_res["content"][0]["text"].encode("utf-8")) * 2
+            assert wire_len <= 26500
+            returned_artists = {e["card"]["artist_id"] for e in dig_res["structuredContent"]["data"]["entries"]}
+            assert returned_artists == {"vaundy", "back_number", "higedan"}
+    finally:
+        await cm.__aexit__(None, None, None)
+        await upstream.aclose()
